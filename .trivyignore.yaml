@@ -36,14 +36,11 @@ vulnerabilities:
   - id: CVE-2026-85091
     statement: "zlib 1.3.2-r0 in grafana/k6:2.3.0, the newest tag; fixed in 1.3.2-r1, pending an upstream rebuild. Recorded 2026-11-11."
     expired_at: 2026-12-31
-  - id: CVE-2026-14456
-    statement: "libcrypto3/libssl3 3.5.7-r0 in grafana/k6:2.3.0; fixed in 3.5.8-r0, pending an upstream rebuild."
-    expired_at: 2026-12-31
 
   # CVE-2026-78661, golang.org/x/net/html < 0.62.0. The scan of 2026-11-25
-  # still finds it in prom/prometheus:v3.16.0 (x/net 0.61.0),
-  # tailscale/tailscale:v1.104.7 and eight datasource plugins bundled with
-  # grafana/grafana:13.3.2, the newest tags on Docker Hub that day. Scoped to
+  # still finds it in prom/prometheus:v3.16.0 (x/net 0.61.0) and eight
+  # datasource plugins bundled with grafana/grafana:13.3.2, the newest tags on
+  # Docker Hub that day. tailscale/tailscale v1.106.4 (2026-12-04) scans clean. Scoped to
   # those binaries by path, so it cannot hide the same CVE anywhere else. The
   # images this project builds use x/net 0.62.0 and are scanned at release
   # with no ignore file.
@@ -51,9 +48,6 @@ vulnerabilities:
     paths:
       - "bin/prometheus"
       - "bin/promtool"
-      - "usr/local/bin/containerboot"
-      - "usr/local/bin/tailscale"
-      - "usr/local/bin/tailscaled"
       - "usr/share/grafana/data/plugins-bundled/grafana-postgresql-datasource/gpx_grafana_postgresql_datasource_linux_amd64"
       - "usr/share/grafana/data/plugins-bundled/grafana-pyroscope-datasource/gpx_grafana-pyroscope-datasource_linux_amd64"
       - "usr/share/grafana/data/plugins-bundled/jaeger/gpx_grafana-jaeger-datasource_linux_amd64"
@@ -62,7 +56,7 @@ vulnerabilities:
       - "usr/share/grafana/data/plugins-bundled/mysql/gpx_grafana-mysql-datasource_linux_amd64"
       - "usr/share/grafana/data/plugins-bundled/opentsdb/gpx_grafana-opentsdb-datasource_linux_amd64"
       - "usr/share/grafana/data/plugins-bundled/tempo/gpx_grafana-tempo-datasource_linux_amd64"
-    statement: "golang.org/x/net/html < 0.62.0 in prom/prometheus:v3.16.0 (prometheus, promtool), tailscale/tailscale:v1.104.7 (containerboot, tailscale, tailscaled) and eight datasource plugins of grafana/grafana:13.3.2, the newest tags on Docker Hub on 2026-11-25; upstream rebuild required. Recorded 2026-11-25."
+    statement: "golang.org/x/net/html < 0.62.0 in prom/prometheus:v3.16.0 (prometheus, promtool) and eight datasource plugins of grafana/grafana:13.3.2, the newest tags on Docker Hub on 2026-11-25; upstream rebuild required. Recorded 2026-11-25."
     expired_at: 2026-12-25
   # The mysql datasource plugin of grafana/grafana:13.3.2 (the newest tag on
   # 2026-11-25) is still built with Go 1.26.7, so four Go stdlib CVEs fixed in
@@ -87,49 +81,60 @@ vulnerabilities:
       - "usr/share/grafana/data/plugins-bundled/mysql/gpx_grafana-mysql-datasource_linux_amd64"
     statement: "Go stdlib crypto/tls, fixed in 1.26.9 / 1.27.2, in the mysql datasource plugin of grafana/grafana:13.3.2 (Go 1.26.7), the newest tag on Docker Hub on 2026-11-25; upstream rebuild required. Recorded 2026-11-25."
     expired_at: 2026-12-25
-  # CVE-2026-97054 (GO-2026-6859), Go net/http: an HTTP/1 server can crash
-  # through a race in MaxBytesReader; fixed in Go 1.26.11 / 1.27.4. Recorded
-  # 2026-11-20 when the CI scan of grafana 13.3.1, prometheus v3.16.0 and k6
-  # 2.4.0 (the newest tags on Docker Hub that day) still found it in 18
-  # binaries built with Go 1.27.3 (one with 1.26.7); tailscale v1.104.7 scans
-  # clean and moved. Scoped to those binaries by path, so it cannot hide the
-  # same CVE anywhere else. Short expiry: a Go patch rebuild usually follows
-  # within weeks. The images this project builds use Go 1.27.4 and are
-  # scanned at release with no ignore file.
-  - id: CVE-2026-97054
-    paths:
-      - "bin/prometheus"
-      - "bin/promtool"
-      - "usr/bin/k6"
-      - "usr/share/grafana/bin/grafana"
-      - "usr/share/grafana/data/plugins-bundled/cloudwatch/gpx_grafana_cloudwatch_datasource_linux_amd64"
-      - "usr/share/grafana/data/plugins-bundled/elasticsearch/gpx_grafana_elasticsearch_datasource_linux_amd64"
-      - "usr/share/grafana/data/plugins-bundled/grafana-postgresql-datasource/gpx_grafana_postgresql_datasource_linux_amd64"
-      - "usr/share/grafana/data/plugins-bundled/grafana-pyroscope-datasource/gpx_grafana-pyroscope-datasource_linux_amd64"
-      - "usr/share/grafana/data/plugins-bundled/influxdb/gpx_grafana_influxdb_datasource_linux_amd64"
-      - "usr/share/grafana/data/plugins-bundled/jaeger/gpx_grafana-jaeger-datasource_linux_amd64"
-      - "usr/share/grafana/data/plugins-bundled/loki/gpx_grafana-loki-datasource_linux_amd64"
-      - "usr/share/grafana/data/plugins-bundled/mssql/gpx_grafana-mssql-datasource_linux_amd64"
-      - "usr/share/grafana/data/plugins-bundled/mysql/gpx_grafana-mysql-datasource_linux_amd64"
-      - "usr/share/grafana/data/plugins-bundled/opentsdb/gpx_grafana-opentsdb-datasource_linux_amd64"
-      - "usr/share/grafana/data/plugins-bundled/prometheus/gpx_grafana-prometheus-datasource_linux_amd64"
-      - "usr/share/grafana/data/plugins-bundled/stackdriver/gpx_grafana_cloudmonitoring_datasource_linux_amd64"
-      - "usr/share/grafana/data/plugins-bundled/tempo/gpx_grafana-tempo-datasource_linux_amd64"
-      - "usr/share/grafana/data/plugins-bundled/zipkin/gpx_grafana-zipkin-datasource_linux_amd64"
-    statement: "Go stdlib < 1.26.11 / 1.27.4 in grafana/grafana:13.3.1 (grafana binary and 14 bundled datasource plugins), prom/prometheus:v3.16.0 (prometheus, promtool) and grafana/k6:2.4.0 (k6), the newest tags on Docker Hub on 2026-11-20; upstream rebuild required. Recorded 2026-11-20."
-    expired_at: 2026-12-04
-
-  # CVE-2026-124709, OpenSSL: a memory leak in QUIC handling can exhaust
-  # memory; fixed in 3.5.9-r2. Recorded 2026-11-26 when the nightly CI scan of
-  # tailscale/tailscale:v1.104.7 (Alpine 3.22.8) found libcrypto3 and libssl3
-  # 3.5.9-r0. v1.104.7 (2026-11-12) is still the newest stable tag on Docker
-  # Hub; only unstable v1.105 builds are newer, and this project does not pin
-  # unstable images. The tailscale and tailscaled binaries scan clean. Scoped by
-  # purl to that exact build, so a newer image or another package version is
-  # scanned in full.
+  # Alpine packages whose fixed build the newest tag of each image does not
+  # carry yet. Recorded 2026-12-04, when the nightly CI scan found them in
+  # grafana/grafana:13.3.2 (Alpine 3.24.4), grafana/k6:2.4.0 (3.24.2),
+  # nginx:1.31.10-alpine-slim (3.24.4) and tailscale/tailscale:v1.106.4
+  # (3.22.8). Each of those is the newest stable tag on Docker Hub that day, and
+  # re-pulling does not help: the fixed builds (busybox 1.37.0-r32, OpenSSL
+  # 3.5.10-r0 and 3.5.9-r2, Alpine 3.22: busybox r21) are in the Alpine
+  # repositories but in none of the four images. Scoped by purl to the exact
+  # package builds, so a rebuilt image or another version is scanned in full.
+  # Short expiry: Alpine-based images are normally rebuilt within days.
+  - id: CVE-2026-140044
+    purls:
+      - "pkg:apk/alpine/busybox-binsh@1.37.0-r20?arch=x86_64&distro=3.22.8"
+      - "pkg:apk/alpine/busybox-binsh@1.37.0-r31?arch=x86_64&distro=3.24.2"
+      - "pkg:apk/alpine/busybox-binsh@1.37.0-r31?arch=x86_64&distro=3.24.4"
+      - "pkg:apk/alpine/busybox@1.37.0-r20?arch=x86_64&distro=3.22.8"
+      - "pkg:apk/alpine/busybox@1.37.0-r31?arch=x86_64&distro=3.24.2"
+      - "pkg:apk/alpine/busybox@1.37.0-r31?arch=x86_64&distro=3.24.4"
+      - "pkg:apk/alpine/ssl_client@1.37.0-r20?arch=x86_64&distro=3.22.8"
+      - "pkg:apk/alpine/ssl_client@1.37.0-r31?arch=x86_64&distro=3.24.2"
+      - "pkg:apk/alpine/ssl_client@1.37.0-r31?arch=x86_64&distro=3.24.4"
+    statement: "BusyBox information disclosure, fixed in busybox 1.37.0-r32 (Alpine 3.24) and 1.37.0-r21 (3.22); busybox, busybox-binsh and ssl_client 1.37.0-r31 / r20 in grafana/grafana:13.3.2, grafana/k6:2.4.0, nginx:1.31.10-alpine-slim and tailscale/tailscale:v1.106.4, the newest stable tags on Docker Hub on 2026-12-04; upstream rebuild required. Recorded 2026-12-04."
+    expired_at: 2026-12-18
+  - id: CVE-2026-107494
+    purls:
+      - "pkg:apk/alpine/libcrypto3@3.5.8-r0?arch=x86_64&distro=3.24.2"
+      - "pkg:apk/alpine/libcrypto3@3.5.9-r0?arch=x86_64&distro=3.22.8"
+      - "pkg:apk/alpine/libcrypto3@3.5.9-r0?arch=x86_64&distro=3.24.4"
+      - "pkg:apk/alpine/libcrypto3@3.5.9-r1?arch=x86_64&distro=3.24.4"
+      - "pkg:apk/alpine/libssl3@3.5.8-r0?arch=x86_64&distro=3.24.2"
+      - "pkg:apk/alpine/libssl3@3.5.9-r0?arch=x86_64&distro=3.22.8"
+      - "pkg:apk/alpine/libssl3@3.5.9-r0?arch=x86_64&distro=3.24.4"
+      - "pkg:apk/alpine/libssl3@3.5.9-r1?arch=x86_64&distro=3.24.4"
+    statement: "OpenSSL QUIC unbounded frame DoS, fixed in 3.5.10-r0; libcrypto3 and libssl3 3.5.8-r0 / 3.5.9-r0 / 3.5.9-r1 in the same four images, the newest stable tags on Docker Hub on 2026-12-04; upstream rebuild required. Recorded 2026-12-04."
+    expired_at: 2026-12-18
   - id: CVE-2026-124709
     purls:
+      - "pkg:apk/alpine/libcrypto3@3.5.8-r0?arch=x86_64&distro=3.24.2"
       - "pkg:apk/alpine/libcrypto3@3.5.9-r0?arch=x86_64&distro=3.22.8"
+      - "pkg:apk/alpine/libcrypto3@3.5.9-r0?arch=x86_64&distro=3.24.4"
+      - "pkg:apk/alpine/libcrypto3@3.5.9-r1?arch=x86_64&distro=3.24.4"
+      - "pkg:apk/alpine/libssl3@3.5.8-r0?arch=x86_64&distro=3.24.2"
       - "pkg:apk/alpine/libssl3@3.5.9-r0?arch=x86_64&distro=3.22.8"
-    statement: "libcrypto3/libssl3 3.5.9-r0 in tailscale/tailscale:v1.104.7 (Alpine 3.22.8), the newest stable tag on Docker Hub on 2026-11-26; fixed in 3.5.9-r2, pending an upstream rebuild. Recorded 2026-11-26."
-    expired_at: 2026-12-26
+      - "pkg:apk/alpine/libssl3@3.5.9-r0?arch=x86_64&distro=3.24.4"
+      - "pkg:apk/alpine/libssl3@3.5.9-r1?arch=x86_64&distro=3.24.4"
+    statement: "OpenSSL QUIC memory leak, fixed in 3.5.9-r2; libcrypto3 and libssl3 3.5.8-r0 / 3.5.9-r0 / 3.5.9-r1 in the same four images, the newest stable tags on Docker Hub on 2026-12-04; upstream rebuild required. Recorded 2026-11-26 for tailscale, extended 2026-12-04."
+    expired_at: 2026-12-18
+
+  # CVE-2026-137181, github.com/openfga/openfga v1.18.3 (fixed in 1.23.0),
+  # vendored inside Grafana's own binary. Grafana 13.3.2 (2026-11-24) is the
+  # newest 13.3 tag; the fix needs a Grafana rebuild. Scoped to that binary by
+  # path. Recorded 2026-12-04.
+  - id: CVE-2026-137181
+    paths:
+      - "usr/share/grafana/bin/grafana"
+    statement: "github.com/openfga/openfga v1.18.3 in the grafana binary of grafana/grafana:13.3.2, the newest 13.3 tag on Docker Hub on 2026-12-04; fixed in openfga 1.23.0, upstream rebuild required. Recorded 2026-12-04."
+    expired_at: 2026-12-18
