@@ -1,2 +1,2 @@
-# Pin: tailscale v1.80.3 (2025-03)
-FROM tailscale/tailscale:v1.104.7@sha256:72c1e19e0aedca96b8533bbb0b4368564410ff20b17e53b804eb6c1f04a31be4
+# Pin: tailscale v1.106.4 (2026-12)
+FROM tailscale/tailscale:v1.106.4@sha256:f35eb2bb8142b452a8f3bd04b163406200c3a28cb11437b539efdec9bad23a9c
