@@ -93,4 +93,5 @@ RUN mkdir -p /run/squid /var/run/squid && chown -R proxy:proxy /run/squid /var/r
 
 EXPOSE 3128
 
+# Stays root: startup.sh installs the transparent-proxy iptables rules (NET_ADMIN) and chowns the shared mounts; Squid itself drops to the "proxy" user.
 ENTRYPOINT ["/startup.sh"]
