@@ -50,4 +50,5 @@ EXPOSE 8011 8443
 HEALTHCHECK --interval=10s --timeout=3s --retries=3 \
   CMD wget -qO- http://localhost:8011/health || exit 1
 
+# Stays root: the nginx master needs it to write the existing root-owned web-tls and letsencrypt volumes; the workers already run as the nginx user.
 ENTRYPOINT ["/docker-entrypoint.sh"]

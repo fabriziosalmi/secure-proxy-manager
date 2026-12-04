@@ -19,4 +19,5 @@ EXPOSE 53/udp 53/tcp
 HEALTHCHECK --interval=10s --timeout=3s --retries=6 \
     CMD nslookup -timeout=2 cloudflare.com 127.0.0.1 > /dev/null 2>&1 || exit 1
 
+# Stays root: dnsmasq must keep CAP_DAC_OVERRIDE to write its query log on the shared ./logs mount, which a different UID owns (see entrypoint.sh).
 ENTRYPOINT ["/entrypoint.sh"]
