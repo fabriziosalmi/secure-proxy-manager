@@ -267,10 +267,10 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
-      - name: slopless 1.18.1, errors only
+      - name: slopless 1.18.2, errors only
         run: |
           mapfile -t files < <(git ls-files '*.go' '*.ts' '*.tsx' '*.py' '*.sh' '*.js' '*.md' '*.css' '*.yml' '*.yaml' | grep -v '^ui/public/')
-          npx --yes @fabriziosalmi/slopless@1.18.1 --no-cache --link-budget 1 --min-severity error "${files[@]}"
+          npx --yes @fabriziosalmi/slopless@1.18.2 --no-cache --link-budget 1 --min-severity error "${files[@]}"
 
   # ── 5c. Shell lint (shellcheck) ───────────────────────────────────────
   # SECURE-TEST-01. 3,387 lines of shell carry the data plane, including the
