@@ -355,16 +355,33 @@ services:
       # every upstream fetch fails (HTTP 502 / CONNECT refused).
       - frontend
     restart: unless-stopped
-    # GUARDRAIL: the proxy intentionally has NO `cap_drop: ALL`. It relies on the
-    # default capability set — CHOWN, SETUID/SETGID, DAC_OVERRIDE — for
-    # startup.sh (chown /config/ssl_db and the shared ./logs mount, `su - proxy`)
-    # and for squid's privilege drop + log_file_daemon writing to ./logs (owned
-    # by a different host UID). Adding `cap_drop: ALL` here without granting those
-    # back WILL break the data plane — the same class as the 3.10.4/3.10.5 dns
-    # CAP_DAC_OVERRIDE bug, but threefold. NET_ADMIN is for the transparent-proxy
-    # iptables REDIRECT rules.
+    # Every capability is dropped and only what the data plane uses comes back.
+    # It used to keep Docker's whole default set (NET_RAW, MKNOD, SYS_CHROOT,
+    # SETFCAP, SETPCAP, AUDIT_WRITE and FSETID included) on the container that
+    # faces client traffic on 3128. What each one below is for:
+    #   NET_ADMIN         startup.sh's iptables REDIRECT rules (transparent mode)
+    #   CHOWN, FOWNER     startup.sh's chown/chmod of /config/ssl_db and of the
+    #                     shared ./logs mount, owned by a different host UID
+    #   DAC_OVERRIDE      root reading and writing files of that other UID: the
+    #                     SSL-bump CA key, the logs (log_file_daemon)
+    #   SETUID, SETGID    Squid's drop to the proxy user, and `su - proxy`
+    #   KILL              the root master signalling its proxy-user kids
+    #                     (squid -k reconfigure, shutdown)
+    #   NET_BIND_SERVICE  kept by Squid through its own privilege drop (libcap);
+    #                     without it Squid turns transparency off
+    # Removing one of these breaks the data plane the way 3.10.4/3.10.5 broke
+    # dns with CAP_DAC_OVERRIDE: test on a canary before trimming further.
+    cap_drop:
+      - ALL
     cap_add:
       - NET_ADMIN
+      - CHOWN
+      - FOWNER
+      - DAC_OVERRIDE
+      - SETUID
+      - SETGID
+      - KILL
+      - NET_BIND_SERVICE
 
   # Optional Tailscale sidecar for secure remote access
   tailscale:
