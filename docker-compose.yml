@@ -365,8 +365,8 @@ services:
     #   DAC_OVERRIDE      root reading and writing files of that other UID: the
     #                     SSL-bump CA key, the logs (log_file_daemon)
     #   SETUID, SETGID    Squid's drop to the proxy user, and `su - proxy`
-    #   KILL              the root master signalling its proxy-user kids
-    #                     (squid -k reconfigure, shutdown)
+    #   KILL              supervisord and `squid -k reconfigure`, both root,
+    #                     signalling Squid, which runs as the proxy user (-N)
     #   NET_BIND_SERVICE  kept by Squid through its own privilege drop (libcap);
     #                     without it Squid turns transparency off
     # Removing one of these breaks the data plane the way 3.10.4/3.10.5 broke
