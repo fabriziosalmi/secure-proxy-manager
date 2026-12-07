@@ -527,15 +527,20 @@ func (h *BlacklistHandlers) Import(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	existing, err := h.existingEntries(table, col)
-	if err != nil {
-		log.Error().Err(err).Str("table", table).Msg("import: cannot read existing entries")
+	var stored int
+	if err := h.db.QueryRow(fmt.Sprintf("SELECT COUNT(*) FROM %s", table)).Scan(&stored); err != nil {
+		log.Error().Err(err).Str("table", table).Msg("import: cannot count existing entries")
 		writeError(w, http.StatusInternalServerError, "database error reading existing entries")
 		return
 	}
 
-	stored := len(existing) // parseImport adds what it accepts to existing (dedup)
-	toInsert, listed, stats := parseImport(content, blType, existing)
+	candidates, stats := parseImportFeed(content, blType)
+	toInsert, listed, err := h.partitionImportCandidates(table, col, candidates, &stats)
+	if err != nil {
+		log.Error().Err(err).Str("table", table).Msg("import: cannot check existing entries")
+		writeError(w, http.StatusInternalServerError, "database error reading existing entries")
+		return
+	}
 	// All or nothing: a partial import would leave an arbitrary slice of the
 	// list, and the limit is what keeps dnsmasq inside its memory.
 	if limit := database.DomainBlacklistLimit(); table == "domain_blacklist" && stored+len(toInsert) > limit {
@@ -693,29 +698,54 @@ var fetchImportURL = func(rawURL string) (content string, status int, detail str
 	return string(body), 0, ""
 }
 
-// existingEntries loads the entries already stored, for in-memory de-duplication
-// of the import. A single malformed row is logged and skipped: INSERT OR IGNORE
-// still protects the table, only the "added" counter would drift. Failing to
-// open the cursor at all is an error, because then every entry looks new.
-func (h *BlacklistHandlers) existingEntries(table, col string) (map[string]struct{}, error) {
-	rows, err := h.db.Query(fmt.Sprintf("SELECT %s FROM %s", col, table))
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close() //nolint:errcheck
-	existing := map[string]struct{}{}
-	for rows.Next() {
-		var v string
-		if err := rows.Scan(&v); err != nil {
-			log.Warn().Err(err).Str("table", table).Msg("import: skipping malformed existing row in dedup scan")
-			continue
+// importLookupBatch bounds the IN (...) lookup against SQLite's UNIQUE index
+// so deduplication never loads the entire blacklist table into Go memory.
+const importLookupBatch = 500
+
+// partitionImportCandidates splits deduplicated feed candidates into entries
+// not yet stored (toInsert) and entries already in table (listed), querying
+// SQLite in bounded chunks against the UNIQUE column index.
+func (h *BlacklistHandlers) partitionImportCandidates(table, col string, candidates []string, stats *importStats) (toInsert, listed []string, err error) {
+	for i := 0; i < len(candidates); i += importLookupBatch {
+		end := i + importLookupBatch
+		if end > len(candidates) {
+			end = len(candidates)
 		}
-		existing[v] = struct{}{}
+		chunk := candidates[i:end]
+		placeholders := strings.Repeat("?,", len(chunk))
+		placeholders = placeholders[:len(placeholders)-1]
+		args := make([]any, len(chunk))
+		for j, c := range chunk {
+			args[j] = c
+		}
+		rows, qerr := h.db.Query(fmt.Sprintf("SELECT %s FROM %s WHERE %s IN (%s)", col, table, col, placeholders), args...) // #nosec G201 -- table and col come from importTarget constants
+		if qerr != nil {
+			return nil, nil, qerr
+		}
+		inDB := make(map[string]struct{}, len(chunk))
+		for rows.Next() {
+			var v string
+			if scanErr := rows.Scan(&v); scanErr != nil {
+				log.Warn().Err(scanErr).Str("table", table).Msg("import: skipping malformed existing row in dedup lookup")
+				continue
+			}
+			inDB[v] = struct{}{}
+		}
+		if rerr := rows.Err(); rerr != nil {
+			log.Warn().Err(rerr).Str("table", table).Msg("import: dedup lookup cursor terminated with error; duplicate count may be off")
+		}
+		_ = rows.Close()
+		for _, c := range chunk {
+			if _, exists := inDB[c]; exists {
+				stats.skipped++
+				listed = append(listed, c)
+			} else {
+				stats.added++
+				toInsert = append(toInsert, c)
+			}
+		}
 	}
-	if err := rows.Err(); err != nil {
-		log.Warn().Err(err).Str("table", table).Msg("import: dedup cursor terminated with error; duplicate count may be off")
-	}
-	return existing, nil
+	return toInsert, listed, nil
 }
 
 // entryVerdict is what the parser decided about one feed line. The distinction
@@ -742,17 +772,10 @@ type importStats struct {
 	alsoListed int
 }
 
-// parseImport classifies every line of the feed and returns the rows to write,
-// and the entries that were already stored (listed), which the import records
-// under its source too. It de-duplicates against existing, and against itself:
-// existing is updated as it goes, so a feed that repeats an entry contributes
-// it once.
-//
-// An imported entry gets no description: where it came from is its source,
-// and the description used to say only "Imported on <date>", the date column
-// again.
-func parseImport(content, blType string, existing map[string]struct{}) (toInsert, listed []string, stats importStats) {
-	fromFeed := map[string]struct{}{}
+// parseImportFeed classifies every line of the feed and deduplicates within
+// the feed itself without loading existing database rows into memory.
+func parseImportFeed(content, blType string) (candidates []string, stats importStats) {
+	seen := map[string]struct{}{}
 	for _, line := range strings.Split(content, "\n") {
 		entry, verdict := classifyImportEntry(line, blType)
 		switch verdict {
@@ -767,20 +790,14 @@ func parseImport(content, blType string, existing map[string]struct{}) (toInsert
 			continue
 		case entryAccepted:
 		}
-		if _, exists := existing[entry]; exists {
+		if _, dup := seen[entry]; dup {
 			stats.skipped++
-			if _, seen := fromFeed[entry]; !seen {
-				fromFeed[entry] = struct{}{}
-				listed = append(listed, entry)
-			}
 			continue
 		}
-		existing[entry] = struct{}{}
-		fromFeed[entry] = struct{}{}
-		toInsert = append(toInsert, entry)
-		stats.added++
+		seen[entry] = struct{}{}
+		candidates = append(candidates, entry)
 	}
-	return toInsert, listed, stats
+	return candidates, stats
 }
 
 // classifyImportEntry extracts the entry from one feed line and judges it
