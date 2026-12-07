@@ -7,13 +7,11 @@ import (
 	"net"
 	"net/http"
 	"regexp"
-	"strconv"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
 
 	"github.com/fabriziosalmi/secure-proxy-manager/backend-go/internal/logforward"
-	"github.com/fabriziosalmi/secure-proxy-manager/backend-go/internal/privacy"
 )
 
 // The settings of log forwarding (internal/logforward), on the Logs and
@@ -79,44 +77,7 @@ func init() {
 // the switch is on and a host is set; a value the settings API would refuse
 // (the database edited by hand) is read as off.
 func LogForwardConfig(db *sql.DB) logforward.Config {
-	v := map[string]string{}
-	rows, err := db.Query(`SELECT setting_name, setting_value FROM settings WHERE setting_name LIKE 'log\_forward\_%' ESCAPE '\'`)
-	if err != nil {
-		return logforward.Config{}
-	}
-	for rows.Next() {
-		var k, val string
-		if rows.Scan(&k, &val) == nil {
-			v[k] = val
-		}
-	}
-	rows.Close()
-	port, _ := strconv.Atoi(v[settingLogForwardPort])
-	c := logforward.Config{
-		Enabled:  v[settingLogForwardEnabled] == "true",
-		Host:     v[settingLogForwardHost],
-		Port:     port,
-		Protocol: v[settingLogForwardProtocol],
-		Format:   v[settingLogForwardFormat],
-		Events:   v[settingLogForwardEvents],
-		Audit:    v[settingLogForwardAudit] == "true",
-		Hostname: v[settingLogForwardHostname],
-		MaskIPs:  privacy.Enabled(db),
-	}
-	for k, fn := range map[string]func(string) error{
-		settingLogForwardHost: validLogForwardHost, settingLogForwardPort: validPort,
-		settingLogForwardProtocol: settingValidators[settingLogForwardProtocol],
-		settingLogForwardFormat:   settingValidators[settingLogForwardFormat],
-		settingLogForwardEvents:   settingValidators[settingLogForwardEvents],
-	} {
-		if fn(v[k]) != nil {
-			c.Enabled = false
-		}
-	}
-	if c.Host == "" {
-		c.Enabled = false
-	}
-	return c
+	return logforward.LoadConfig(db)
 }
 
 // LogForwardHandlers serves the test of the forwarding target.

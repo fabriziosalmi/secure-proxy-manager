@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"github.com/fabriziosalmi/secure-proxy-manager/backend-go/internal/metrics"
+	"github.com/fabriziosalmi/secure-proxy-manager/backend-go/internal/notify"
 	"github.com/fabriziosalmi/secure-proxy-manager/backend-go/internal/workers"
 	"net/http"
 	"net/http/httptest"
@@ -20,8 +21,8 @@ func TestSecurityHandlers_ReceiveAlert(t *testing.T) {
 	db, _, _, cleanup := setupTestDB(t)
 	defer cleanup()
 
-	notify := NewNotifyQueue(t.Context(), db, "0000000000000000000000000000000000000000000000000000000000000000")
-	h := NewSecurityHandlers(db, nil, nil, notify)
+	notifyQ := notify.NewQueue(t.Context(), db, "0000000000000000000000000000000000000000000000000000000000000000")
+	h := NewSecurityHandlers(db, nil, nil, notifyQ)
 
 	alert := models.InternalAlert{
 		EventType: "test_event",
@@ -118,7 +119,7 @@ func TestReceiveAlert_RequiresServiceToken(t *testing.T) {
 		defer cleanup()
 		cfg.AlertToken = token
 		r := chi.NewRouter()
-		NewSecurityHandlers(db, svc, cfg, NewNotifyQueue(t.Context(), db, "0000000000000000000000000000000000000000000000000000000000000000")).Register(r, acceptAll)
+		NewSecurityHandlers(db, svc, cfg, notify.NewQueue(t.Context(), db, "0000000000000000000000000000000000000000000000000000000000000000")).Register(r, acceptAll)
 
 		body, _ := json.Marshal(models.InternalAlert{EventType: "waf_block", Message: "blocked by rule 42", Level: "warning"})
 		req := httptest.NewRequest("POST", "/api/internal/alert", bytes.NewReader(body))
@@ -166,7 +167,7 @@ func TestNotifyQueueIsOwnedAndReportsLiveness(t *testing.T) {
 	// until it returns and unblocks once the context is cancelled. If it were
 	// untracked, Wait() would return immediately whether or not it had stopped.
 	ctx, cancel := context.WithCancel(context.Background())
-	_ = NewNotifyQueue(ctx, db, "0000000000000000000000000000000000000000000000000000000000000000")
+	_ = notify.NewQueue(ctx, db, "0000000000000000000000000000000000000000000000000000000000000000")
 
 	stopped := make(chan struct{})
 	go func() { workers.Wait(); close(stopped) }()
@@ -202,7 +203,7 @@ func TestTestNotificationReportsTheWAFAlertGap(t *testing.T) {
 		db, svc, cfg, cleanup := setupTestDB(t)
 		defer cleanup()
 		cfg.AlertToken = token
-		h := NewSecurityHandlers(db, svc, cfg, NewNotifyQueue(t.Context(), db, cfg.EncryptionKey))
+		h := NewSecurityHandlers(db, svc, cfg, notify.NewQueue(t.Context(), db, cfg.EncryptionKey))
 		w := httptest.NewRecorder()
 		h.TestNotification(w, httptest.NewRequest("POST", "/api/notifications/test", nil))
 		var body map[string]any

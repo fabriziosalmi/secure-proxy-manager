@@ -22,6 +22,7 @@ import (
 	"github.com/fabriziosalmi/secure-proxy-manager/backend-go/internal/config"
 	appMW "github.com/fabriziosalmi/secure-proxy-manager/backend-go/internal/middleware"
 	"github.com/fabriziosalmi/secure-proxy-manager/backend-go/internal/models"
+	"github.com/fabriziosalmi/secure-proxy-manager/backend-go/internal/notify"
 	"github.com/fabriziosalmi/secure-proxy-manager/backend-go/internal/privacy"
 )
 
@@ -251,8 +252,8 @@ func TestWAFPolicyPathMismatchIsReported(t *testing.T) {
 // address masked in GDPR mode; an ID that is not the WAF's is refused.
 func TestWAFBlockAlertIsKeptForTheAccessLog(t *testing.T) {
 	f := newPolicyFixture(t)
-	notify := NewNotifyQueue(t.Context(), f.db, strings.Repeat("0", 64))
-	sec := NewSecurityHandlers(f.db, nil, f.cfg, notify)
+	notifyQ := notify.NewQueue(t.Context(), f.db, strings.Repeat("0", 64))
+	sec := NewSecurityHandlers(f.db, nil, f.cfg, notifyQ)
 	alert := models.InternalAlert{EventType: "waf_block", Message: "WAF blocked URL", Level: "error", Details: map[string]any{
 		"event_id": "dmi3i63n5d9c-2", "client_ip": "192.0.2.7", "host": "shop.example", "path": "/login",
 		"url": "http://shop.example/login?pwd=x", "source": "URL", "blocked_by": "crs", "score": 5, "crs_score": 5,

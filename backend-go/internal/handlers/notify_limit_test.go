@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/fabriziosalmi/secure-proxy-manager/backend-go/internal/metrics"
+	"github.com/fabriziosalmi/secure-proxy-manager/backend-go/internal/notify"
 )
 
 // fakeClock is the limiter's clock in tests: it moves only when told to.
@@ -36,7 +37,7 @@ func (c *fakeClock) Advance(d time.Duration) {
 	c.t = c.t.Add(d)
 }
 
-var defaultLimits = limitsFrom(map[string]string{})
+var defaultLimits = notify.LimitsFrom(map[string]string{})
 
 func wafBlock(ip, category string) map[string]any {
 	return map[string]any{"event_type": "waf_block", "level": "error", "message": "WAF blocked URL", "client_ip": ip, "category": category}
@@ -64,12 +65,12 @@ func floodFrom(ip string) []map[string]any {
 // digest when the window ends, with the count and the categories.
 func TestAFloodFromOneAddressIsOneAlertAndOneDigest(t *testing.T) {
 	clock := newFakeClock()
-	lim := newNotifyLimiter(clock.Now)
+	lim := notify.NewLimiter(clock.Now)
 	heldBefore := metrics.NotificationsHeldCount("grouped", metrics.HeldAllChannels)
 
 	immediate := 0
 	for _, ev := range floodFrom("203.0.113.5") {
-		immediate += len(lim.admit(ev, defaultLimits))
+		immediate += len(lim.Admit(ev, defaultLimits))
 		clock.Advance(60 * time.Millisecond) // 1,000 events in 60 s
 	}
 	if immediate != 1 {
@@ -80,11 +81,11 @@ func TestAFloodFromOneAddressIsOneAlertAndOneDigest(t *testing.T) {
 	}
 	// One second before the window closes: nothing yet.
 	clock.Advance(10*time.Minute - 60*time.Second - time.Second)
-	if d := lim.expire(); len(d) != 0 {
+	if d := lim.Expire(); len(d) != 0 {
 		t.Fatalf("a digest before the window closed: %v", d)
 	}
 	clock.Advance(time.Second)
-	digests := lim.expire()
+	digests := lim.Expire()
 	if len(digests) != 1 {
 		t.Fatalf("%d digests when the window closed, want 1", len(digests))
 	}
@@ -103,25 +104,25 @@ func TestAFloodFromOneAddressIsOneAlertAndOneDigest(t *testing.T) {
 		}
 	}
 	// The group is forgotten: the next block from that address is new.
-	if got := lim.admit(wafBlock("203.0.113.5", "XSS"), defaultLimits); len(got) != 1 {
+	if got := lim.Admit(wafBlock("203.0.113.5", "XSS"), defaultLimits); len(got) != 1 {
 		t.Errorf("after the digest the next block gave %d alerts, want 1", len(got))
 	}
 }
 
 func TestTwoAddressesAreGroupedApart(t *testing.T) {
 	clock := newFakeClock()
-	lim := newNotifyLimiter(clock.Now)
+	lim := notify.NewLimiter(clock.Now)
 	immediate := 0
 	for i := 0; i < 10; i++ {
-		immediate += len(lim.admit(wafBlock("198.51.100.1", "SQLI"), defaultLimits))
-		immediate += len(lim.admit(wafBlock("198.51.100.2", "XSS"), defaultLimits))
+		immediate += len(lim.Admit(wafBlock("198.51.100.1", "SQLI"), defaultLimits))
+		immediate += len(lim.Admit(wafBlock("198.51.100.2", "XSS"), defaultLimits))
 		clock.Advance(time.Second)
 	}
 	if immediate != 2 {
 		t.Fatalf("%d alerts at once, want one per address", immediate)
 	}
 	clock.Advance(10 * time.Minute)
-	digests := lim.expire()
+	digests := lim.Expire()
 	if len(digests) != 2 {
 		t.Fatalf("%d digests, want 2", len(digests))
 	}
@@ -138,14 +139,14 @@ func TestTwoAddressesAreGroupedApart(t *testing.T) {
 // A failed sign-in groups by address, and its digest says what it counts.
 func TestFailedSignInsAreGroupedByAddress(t *testing.T) {
 	clock := newFakeClock()
-	lim := newNotifyLimiter(clock.Now)
+	lim := notify.NewLimiter(clock.Now)
 	ev := map[string]any{"event_type": "login_failure", "level": "warning", "message": "m", "client_ip": "192.0.2.7", "username": "admin"}
 	n := 0
 	for i := 0; i < 6; i++ {
-		n += len(lim.admit(ev, defaultLimits))
+		n += len(lim.Admit(ev, defaultLimits))
 	}
 	clock.Advance(3 * time.Minute)
-	d := lim.flushAll()
+	d := lim.FlushAll()
 	if n != 1 || len(d) != 1 || d[0]["message"] != "5 more failed sign-ins from 192.0.2.7 in the last 3 minutes" {
 		t.Errorf("immediate %d, digests %v", n, d)
 	}
@@ -155,16 +156,16 @@ func TestFailedSignInsAreGroupedByAddress(t *testing.T) {
 // the channel may send again, with the count.
 func TestTheCapHoldsPerChannelWithOneNotice(t *testing.T) {
 	clock := newFakeClock()
-	lim := newNotifyLimiter(clock.Now)
+	lim := notify.NewLimiter(clock.Now)
 	heldWebhook := metrics.NotificationsHeldCount("cap", "webhook")
 	heldTelegram := metrics.NotificationsHeldCount("cap", "telegram")
 	heldAll := metrics.NotificationsHeldCount("cap", metrics.HeldAllChannels)
 	sent := map[string]int{}
 	for i := 0; i < 50; i++ {
-		for _, ev := range lim.admit(wafBlock(fmt.Sprintf("192.0.2.%d", i), "SQLI"), defaultLimits) {
+		for _, ev := range lim.Admit(wafBlock(fmt.Sprintf("192.0.2.%d", i), "SQLI"), defaultLimits) {
 			_ = ev
 			for _, ch := range []string{"webhook", "telegram"} {
-				if lim.allow(ch, defaultLimits) {
+				if lim.Allow(ch, defaultLimits) {
 					sent[ch]++
 				}
 			}
@@ -185,29 +186,29 @@ func TestTheCapHoldsPerChannelWithOneNotice(t *testing.T) {
 		t.Errorf("held back (cap, all) went up by %v, want 0", got)
 	}
 	clock.Advance(30 * time.Minute)
-	if n := lim.notices(defaultLimits, false); len(n) != 0 {
+	if n := lim.Notices(defaultLimits, false); len(n) != 0 {
 		t.Fatalf("a notice while the hour is still full: %v", n)
 	}
 	// The first delivery was at +0 s; at +1 h 1 s it is more than an hour old.
 	clock.Advance(time.Hour + time.Second - 50*time.Second - 30*time.Minute)
-	n := lim.notices(defaultLimits, false)
+	n := lim.Notices(defaultLimits, false)
 	if len(n) != 2 || n["webhook"] != 30 || n["telegram"] != 30 {
 		t.Fatalf("notices = %v, want 30 for each channel", n)
 	}
-	if again := lim.notices(defaultLimits, false); len(again) != 0 {
+	if again := lim.Notices(defaultLimits, false); len(again) != 0 {
 		t.Errorf("a second notice: %v", again)
 	}
-	msg := heldNotice(30, clock.Now())["message"]
+	msg := notify.HeldNotice(30, clock.Now())["message"]
 	if msg != "30 alerts held back in the last hour; see Analytics and the Audit log" {
 		t.Errorf("notice = %q", msg)
 	}
 	// The channel sends again, and the notice took a slot of the hour.
-	if !lim.allow("webhook", defaultLimits) {
+	if !lim.Allow("webhook", defaultLimits) {
 		t.Error("after the notice the channel still holds")
 	}
-	b := lim.budget("webhook", clock.Now())
-	if len(b.sent) != 20 {
-		t.Errorf("%d deliveries in the hour after the notice, want 20 (18 left, the notice, this one)", len(b.sent))
+	b := lim.Budget("webhook", clock.Now())
+	if len(b.Sent) != 20 {
+		t.Errorf("%d deliveries in the hour after the notice, want 20 (18 left, the notice, this one)", len(b.Sent))
 	}
 }
 
@@ -215,19 +216,19 @@ func TestTheCapHoldsPerChannelWithOneNotice(t *testing.T) {
 // even when a slot of the hour frees up first.
 func TestAChannelHoldsEverythingUntilItsNotice(t *testing.T) {
 	clock := newFakeClock()
-	lim := newNotifyLimiter(clock.Now)
-	limits := limitsFrom(map[string]string{settingMaxPerHour: "2"})
+	lim := notify.NewLimiter(clock.Now)
+	limits := notify.LimitsFrom(map[string]string{settingMaxPerHour: "2"})
 	for i := 0; i < 3; i++ {
-		lim.allow("webhook", limits)
+		lim.Allow("webhook", limits)
 	}
 	clock.Advance(time.Hour + time.Second)
-	if lim.allow("webhook", limits) {
+	if lim.Allow("webhook", limits) {
 		t.Fatal("a delivery went out ahead of the held-back notice")
 	}
-	if n := lim.notices(limits, false); n["webhook"] != 2 {
+	if n := lim.Notices(limits, false); n["webhook"] != 2 {
 		t.Errorf("notices = %v, want 2 held on the webhook", n)
 	}
-	if !lim.allow("webhook", limits) {
+	if !lim.Allow("webhook", limits) {
 		t.Error("after the notice the channel still holds")
 	}
 }
@@ -235,54 +236,54 @@ func TestAChannelHoldsEverythingUntilItsNotice(t *testing.T) {
 // One channel at its cap does not hold another back.
 func TestOneChannelAtItsCapDoesNotHoldAnother(t *testing.T) {
 	clock := newFakeClock()
-	lim := newNotifyLimiter(clock.Now)
-	limits := limitsFrom(map[string]string{settingMaxPerHour: "2"})
+	lim := notify.NewLimiter(clock.Now)
+	limits := notify.LimitsFrom(map[string]string{settingMaxPerHour: "2"})
 	for i := 0; i < 3; i++ {
-		lim.allow("webhook", limits)
+		lim.Allow("webhook", limits)
 	}
-	if !lim.allow("ntfy", limits) {
+	if !lim.Allow("ntfy", limits) {
 		t.Error("ntfy was held because the webhook reached its cap")
 	}
 }
 
 func TestOffTypesAndLowLevelsAreNotSent(t *testing.T) {
-	off := limitsFrom(map[string]string{settingNotifyWAFBlock: "false"})
-	if off.wants(wafBlock("192.0.2.1", "SQLI")) {
+	off := notify.LimitsFrom(map[string]string{settingNotifyWAFBlock: "false"})
+	if off.Wants(wafBlock("192.0.2.1", "SQLI")) {
 		t.Error("a WAF block was wanted with WAF blocks off")
 	}
 	login := map[string]any{"event_type": "login_failure", "level": "warning"}
-	if !off.wants(login) {
+	if !off.Wants(login) {
 		t.Error("turning WAF blocks off turned failed sign-ins off")
 	}
-	errorsOnly := limitsFrom(map[string]string{settingMinLevel: "error"})
-	if errorsOnly.wants(login) || !errorsOnly.wants(wafBlock("192.0.2.1", "SQLI")) {
+	errorsOnly := notify.LimitsFrom(map[string]string{settingMinLevel: "error"})
+	if errorsOnly.Wants(login) || !errorsOnly.Wants(wafBlock("192.0.2.1", "SQLI")) {
 		t.Error("with errors only, a warning was wanted or an error was not")
 	}
-	if limitsFrom(map[string]string{settingNotifyLoginFailure: "false"}).wants(login) {
+	if notify.LimitsFrom(map[string]string{settingNotifyLoginFailure: "false"}).Wants(login) {
 		t.Error("a failed sign-in was wanted with failed sign-ins off")
 	}
 	// notify_system switches off every event the backend's workers raise,
 	// and nothing else.
-	noSystem := limitsFrom(map[string]string{settingNotifySystem: "false"})
+	noSystem := notify.LimitsFrom(map[string]string{settingNotifySystem: "false"})
 	for _, typ := range []string{"proxy_down", "proxy_up", "blocklist_refresh_failed", "update_available"} {
 		ev := map[string]any{"event_type": typ, "level": "error"}
-		if noSystem.wants(ev) {
+		if noSystem.Wants(ev) {
 			t.Errorf("%s was wanted with system events off", typ)
 		}
-		if !defaultLimits.wants(ev) {
+		if !defaultLimits.Wants(ev) {
 			t.Errorf("%s was not wanted by default", typ)
 		}
 	}
-	if !noSystem.wants(login) || !noSystem.wants(wafBlock("192.0.2.1", "SQLI")) {
+	if !noSystem.Wants(login) || !noSystem.Wants(wafBlock("192.0.2.1", "SQLI")) {
 		t.Error("turning system events off turned other alerts off")
 	}
 	// notify_waf_trajectory switches off a client's trajectory, and only it.
 	traj := map[string]any{"event_type": "waf_trajectory", "level": "warning", "client_ip": "192.0.2.1"}
-	noTraj := limitsFrom(map[string]string{settingNotifyTrajectory: "false"})
-	if noTraj.wants(traj) || !defaultLimits.wants(traj) || noSystem.wants(traj) != true {
+	noTraj := notify.LimitsFrom(map[string]string{settingNotifyTrajectory: "false"})
+	if noTraj.Wants(traj) || !defaultLimits.Wants(traj) || noSystem.Wants(traj) != true {
 		t.Error("waf_trajectory follows notify_waf_trajectory, on by default, not notify_system")
 	}
-	if !noTraj.wants(wafBlock("192.0.2.1", "SQLI")) {
+	if !noTraj.Wants(wafBlock("192.0.2.1", "SQLI")) {
 		t.Error("turning trajectories off turned WAF blocks off")
 	}
 }
@@ -292,19 +293,19 @@ func TestOffTypesAndLowLevelsAreNotSent(t *testing.T) {
 // down, and two versions are not folded into one digest.
 func TestSystemEventsAreNotGrouped(t *testing.T) {
 	now := time.Date(2026, 11, 3, 12, 0, 0, 0, time.UTC)
-	n := newNotifyLimiter(func() time.Time { return now })
+	n := notify.NewLimiter(func() time.Time { return now })
 	var out []string
 	for i, typ := range []string{"proxy_down", "proxy_up", "proxy_down", "update_available", "update_available"} {
 		now = now.Add(time.Duration(i) * time.Minute)
-		for _, e := range n.admit(map[string]any{"event_type": typ, "level": "error"}, defaultLimits) {
-			out = append(out, eventString(e, "event_type"))
+		for _, e := range n.Admit(map[string]any{"event_type": typ, "level": "error"}, defaultLimits) {
+			out = append(out, notify.EventString(e, "event_type"))
 		}
 	}
 	if strings.Join(out, ",") != "proxy_down,proxy_up,proxy_down,update_available,update_available" {
 		t.Errorf("admitted %v; want every system event", out)
 	}
 	// A WAF block from the same address in the window is still grouped.
-	if len(n.admit(wafBlock("192.0.2.1", "SQLI"), defaultLimits)) != 1 || len(n.admit(wafBlock("192.0.2.1", "SQLI"), defaultLimits)) != 0 {
+	if len(n.Admit(wafBlock("192.0.2.1", "SQLI"), defaultLimits)) != 1 || len(n.Admit(wafBlock("192.0.2.1", "SQLI"), defaultLimits)) != 0 {
 		t.Error("WAF blocks are no longer grouped")
 	}
 }
@@ -312,38 +313,38 @@ func TestSystemEventsAreNotGrouped(t *testing.T) {
 // A value out of range in the database is read as the default, not as no
 // limit.
 func TestUnusableStoredLimitsFallBackToTheDefaults(t *testing.T) {
-	l := limitsFrom(map[string]string{settingGroupWindow: "0", settingMaxPerHour: "99999"})
-	if l.window != 10*time.Minute || l.maxPerHour != 20 {
+	l := notify.LimitsFrom(map[string]string{settingGroupWindow: "0", settingMaxPerHour: "99999"})
+	if l.Window() != 10*time.Minute || l.MaxPerHour() != 20 {
 		t.Errorf("limits = %+v, want the defaults", l)
 	}
-	l = limitsFrom(map[string]string{settingGroupWindow: "1440", settingMaxPerHour: "1000"})
-	if l.window != 1440*time.Minute || l.maxPerHour != 1000 {
+	l = notify.LimitsFrom(map[string]string{settingGroupWindow: "1440", settingMaxPerHour: "1000"})
+	if l.Window() != 1440*time.Minute || l.MaxPerHour() != 1000 {
 		t.Errorf("limits = %+v, want the stored bounds", l)
 	}
 }
 
-// Past maxNotifyGroups addresses, a new one joins its type's overflow group,
+// Past notify.MaxNotifyGroups addresses, a new one joins its type's overflow group,
 // so a flood from many addresses costs bounded memory.
 func TestManyAddressesShareAnOverflowGroup(t *testing.T) {
 	clock := newFakeClock()
-	lim := newNotifyLimiter(clock.Now)
+	lim := notify.NewLimiter(clock.Now)
 	immediate := 0
-	for i := 0; i < maxNotifyGroups+5; i++ {
-		immediate += len(lim.admit(wafBlock(fmt.Sprintf("10.%d.%d.%d", i>>16&255, i>>8&255, i&255), "SCAN"), defaultLimits))
+	for i := 0; i < notify.MaxNotifyGroups+5; i++ {
+		immediate += len(lim.Admit(wafBlock(fmt.Sprintf("10.%d.%d.%d", i>>16&255, i>>8&255, i&255), "SCAN"), defaultLimits))
 	}
-	if len(lim.groups) != maxNotifyGroups+1 {
-		t.Errorf("%d groups, want %d", len(lim.groups), maxNotifyGroups+1)
+	if lim.GroupCount() != notify.MaxNotifyGroups+1 {
+		t.Errorf("%d groups, want %d", lim.GroupCount(), notify.MaxNotifyGroups+1)
 	}
-	if immediate != maxNotifyGroups+1 {
+	if immediate != notify.MaxNotifyGroups+1 {
 		t.Errorf("%d immediate, want one per group", immediate)
 	}
 	clock.Advance(10 * time.Minute)
-	digests := lim.expire()
+	digests := lim.Expire()
 	if len(digests) != 1 || digests[0]["count"] != 4 || !strings.Contains(digests[0]["message"].(string), "from other addresses") {
 		t.Errorf("digests = %v", digests)
 	}
-	if len(lim.groups) != 0 {
-		t.Errorf("%d groups left after the window", len(lim.groups))
+	if lim.GroupCount() != 0 {
+		t.Errorf("%d groups left after the window", lim.GroupCount())
 	}
 }
 
@@ -414,7 +415,7 @@ func TestEverySwitchIsReadFromTheDatabase(t *testing.T) {
 		t.Fatal(err)
 	}
 	seen := map[string]bool{}
-	for _, key := range eventTypeSwitch {
+	for _, key := range notify.EventTypeSwitch {
 		if seen[key] {
 			continue
 		}
@@ -427,9 +428,9 @@ func TestEverySwitchIsReadFromTheDatabase(t *testing.T) {
 	if !ok {
 		t.Fatal("notification settings not read")
 	}
-	limits := limitsFrom(settings)
-	for eventType, key := range eventTypeSwitch {
-		if limits.wants(map[string]any{"event_type": eventType, "level": "error"}) {
+	limits := notify.LimitsFrom(settings)
+	for eventType, key := range notify.EventTypeSwitch {
+		if limits.Wants(map[string]any{"event_type": eventType, "level": "error"}) {
 			t.Errorf("%s still wanted with %s stored false: the read leaves the switch out", eventType, key)
 		}
 	}
