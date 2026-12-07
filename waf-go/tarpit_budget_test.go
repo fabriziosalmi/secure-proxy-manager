@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/go-icap/icap"
+	"secure-proxy-waf/internal/icap"
 
 	"secure-proxy-waf/internal/engine"
 )
@@ -16,25 +16,16 @@ import (
 // blocks for clientIP, so its next block is tar-pitted.
 func withTarPit(t *testing.T, delay time.Duration, clientIP string, blocks int) {
 	t.Helper()
-	prevDelay := tarPitDelay
-	tarPitDelay = delay
-	trackerMutex.Lock()
-	prevBlocks, had := ipBlockTracker[clientIP]
+	prevDelay := wafSrv.TarPitDelay
+	wafSrv.TarPitDelay = delay
 	seeded := make([]time.Time, blocks)
 	for i := range seeded {
 		seeded[i] = time.Now()
 	}
-	ipBlockTracker[clientIP] = seeded
-	trackerMutex.Unlock()
+	restore := wafSrv.SwapBlockTrackerEntry(clientIP, seeded)
 	t.Cleanup(func() {
-		tarPitDelay = prevDelay
-		trackerMutex.Lock()
-		if had {
-			ipBlockTracker[clientIP] = prevBlocks
-		} else {
-			delete(ipBlockTracker, clientIP)
-		}
-		trackerMutex.Unlock()
+		wafSrv.TarPitDelay = prevDelay
+		restore()
 	})
 }
 

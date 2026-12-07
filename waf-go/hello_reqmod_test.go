@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-icap/icap"
+	"secure-proxy-waf/internal/icap"
 
 	"secure-proxy-waf/internal/engine"
 )

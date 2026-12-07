@@ -6,7 +6,6 @@ require (
 	github.com/corazawaf/coraza-coreruleset/v4 v4.25.0
 	github.com/corazawaf/coraza-wasilibs v0.3.0
 	github.com/corazawaf/coraza/v3 v3.8.1
-	github.com/go-icap/icap v0.0.0-20151011115316-ca4fad4ebb28
 	github.com/wasilibs/go-re2 v1.13.0
 	golang.org/x/net v0.63.0
 	golang.org/x/text v0.44.0

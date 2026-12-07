@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/go-icap/icap"
+	"secure-proxy-waf/internal/icap"
 
 	"secure-proxy-waf/internal/engine"
 )
@@ -20,8 +20,8 @@ import (
 func drainNotifications() {
 	for {
 		select {
-		case <-notifyChan:
-			notifyPending.Add(-1)
+		case <-wafSrv.NotifyChan:
+			wafSrv.NotifyPending.Add(-1)
 		default:
 			return
 		}
@@ -31,8 +31,8 @@ func drainNotifications() {
 func nextNotification(t *testing.T) map[string]interface{} {
 	t.Helper()
 	select {
-	case a := <-notifyChan:
-		notifyPending.Add(-1)
+	case a := <-wafSrv.NotifyChan:
+		wafSrv.NotifyPending.Add(-1)
 		return a
 	case <-time.After(time.Second):
 		t.Fatal("no notification was queued for the block")

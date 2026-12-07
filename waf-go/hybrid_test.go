@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-icap/icap"
+	"secure-proxy-waf/internal/icap"
 
 	"secure-proxy-waf/internal/crs"
 	"secure-proxy-waf/internal/engine"
@@ -223,15 +223,15 @@ func TestUnknownEngineStopsTheWAF(t *testing.T) {
 // legacy invalidates Squid's cached OPTIONS, and /health and /metrics say
 // which engine runs.
 func TestEngineIsReported(t *testing.T) {
-	prevName, prevBase := wafEngine, istagBase
-	t.Cleanup(func() { wafEngine, istagBase = prevName, prevBase; initISTag() })
+	prevName, prevBase := wafEngine, wafSrv.ISTagBase()
+	t.Cleanup(func() { wafEngine = prevName; wafSrv.SetISTagBase(prevBase); initISTag() })
 
 	wafEngine = "hybrid"
 	initISTag()
-	hybridTag := istagBase
+	hybridTag := wafSrv.ISTagBase()
 	wafEngine = "legacy"
 	initISTag()
-	if istagBase == hybridTag {
+	if wafSrv.ISTagBase() == hybridTag {
 		t.Error("the ISTag is the same for hybrid and legacy")
 	}
 

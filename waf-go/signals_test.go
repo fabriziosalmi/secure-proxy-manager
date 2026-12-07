@@ -195,11 +195,11 @@ func TestSignalDelivery(t *testing.T) {
 	}
 
 	status = http.StatusUnauthorized
-	alerts, signals := notifyFailed["rejected"].Load(), signalFailed["rejected"].Load()
+	alerts, signals := wafSrv.NotifyFailed["rejected"].Load(), signalFailed["rejected"].Load()
 	deliverBackend("/api/internal/signals", map[string]interface{}{"event_id": "e2"}, signalFailed)
-	if signalFailed["rejected"].Load() != signals+1 || notifyFailed["rejected"].Load() != alerts {
+	if signalFailed["rejected"].Load() != signals+1 || wafSrv.NotifyFailed["rejected"].Load() != alerts {
 		t.Errorf("a rejected signal counted as signal %d (want +1) and alert %d (want +0)",
-			signalFailed["rejected"].Load()-signals, notifyFailed["rejected"].Load()-alerts)
+			signalFailed["rejected"].Load()-signals, wafSrv.NotifyFailed["rejected"].Load()-alerts)
 	}
 }
 

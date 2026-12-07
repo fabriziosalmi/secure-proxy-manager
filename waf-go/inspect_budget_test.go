@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/go-icap/icap"
+	"secure-proxy-waf/internal/icap"
 
 	"secure-proxy-waf/internal/budget"
 	"secure-proxy-waf/internal/engine"
@@ -37,9 +37,9 @@ func withBudget(t *testing.T, total, held int64, wait time.Duration) *budget.Bud
 
 func withFailOpen(t *testing.T, on bool) {
 	t.Helper()
-	prev := wafFailOpen
-	wafFailOpen = on
-	t.Cleanup(func() { wafFailOpen = prev })
+	prev := wafSrv.FailOpen
+	wafSrv.FailOpen = on
+	t.Cleanup(func() { wafSrv.FailOpen = prev })
 }
 
 func bodyReqmod(t *testing.T, body string) *mockResponseWriter {
