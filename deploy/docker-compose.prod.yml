@@ -334,13 +334,20 @@ services:
       - proxy-internal
       - frontend
     restart: unless-stopped
-    # GUARDRAIL: the proxy intentionally has NO `cap_drop: ALL` — it needs the
-    # default caps (CHOWN, SETUID/SETGID, DAC_OVERRIDE) for startup.sh chown +
-    # `su - proxy` and squid's privilege drop + log writing to the shared ./logs
-    # mount. Adding `cap_drop: ALL` without granting those back breaks the data
-    # plane (same class as the 3.10.4/3.10.5 dns CAP_DAC_OVERRIDE bug, threefold).
+    # Match docker-compose.yml (#757): drop all capabilities and keep only the
+    # eight the proxy data plane uses (NET_ADMIN, CHOWN, FOWNER, DAC_OVERRIDE,
+    # SETUID, SETGID, KILL, NET_BIND_SERVICE).
+    cap_drop:
+      - ALL
     cap_add:
       - NET_ADMIN
+      - CHOWN
+      - FOWNER
+      - DAC_OVERRIDE
+      - SETUID
+      - SETGID
+      - KILL
+      - NET_BIND_SERVICE
 
   tailscale:
     image: tailscale/tailscale:v1.106.4@sha256:f35eb2bb8142b452a8f3bd04b163406200c3a28cb11437b539efdec9bad23a9c
