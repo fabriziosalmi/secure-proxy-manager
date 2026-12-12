@@ -10,18 +10,19 @@ import (
 	"time"
 
 	"github.com/fabriziosalmi/secure-proxy-manager/backend-go/internal/models"
+	"github.com/fabriziosalmi/secure-proxy-manager/backend-go/internal/notify"
 )
 
 // countSettingsReads makes the queue count its reads of the settings.
 func countSettingsReads(t *testing.T) *atomic.Int64 {
 	t.Helper()
 	var n atomic.Int64
-	old := notifySettingsLoad
-	notifySettingsLoad = func(db *sql.DB, encKey string) (map[string]string, bool) {
+	old := notify.SettingsLoad
+	notify.SettingsLoad = func(db *sql.DB, encKey string) (map[string]string, bool) {
 		n.Add(1)
 		return old(db, encKey)
 	}
-	t.Cleanup(func() { notifySettingsLoad = old })
+	t.Cleanup(func() { notify.SettingsLoad = old })
 	return &n
 }
 
@@ -74,7 +75,7 @@ func TestNotifyQueueRereadsTheSettingsAfterTheirLifetime(t *testing.T) {
 	if _, err := h.db.Exec("UPDATE settings SET setting_value='false' WHERE setting_name='enable_notifications'"); err != nil {
 		t.Fatal(err)
 	}
-	rig.clock.Advance(notifySettingsTTL + time.Second)
+	rig.clock.Advance(notify.SettingsTTL + time.Second)
 	postAlert(t, h, wafAlert(2))
 	rig.sync()
 	if got := len(rig.stop(t)); got != 1 {
@@ -91,9 +92,9 @@ func TestSettingsWritersMarkTheNotificationSettingsStale(t *testing.T) {
 	t.Cleanup(cleanup)
 	check := func(name string, write func()) {
 		t.Helper()
-		before := notifySettingsGeneration.Load()
+		before := notify.SettingsGeneration()
 		write()
-		if notifySettingsGeneration.Load() == before {
+		if notify.SettingsGeneration() == before {
 			t.Errorf("%s did not mark the notification settings stale", name)
 		}
 	}

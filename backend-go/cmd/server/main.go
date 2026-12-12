@@ -29,6 +29,8 @@ import (
 	"github.com/fabriziosalmi/secure-proxy-manager/backend-go/internal/logforward"
 	"github.com/fabriziosalmi/secure-proxy-manager/backend-go/internal/metrics"
 	appMW "github.com/fabriziosalmi/secure-proxy-manager/backend-go/internal/middleware"
+	"github.com/fabriziosalmi/secure-proxy-manager/backend-go/internal/notify"
+	"github.com/fabriziosalmi/secure-proxy-manager/backend-go/internal/proxycfg"
 	"github.com/fabriziosalmi/secure-proxy-manager/backend-go/internal/sources"
 	ws "github.com/fabriziosalmi/secure-proxy-manager/backend-go/internal/websocket"
 	"github.com/fabriziosalmi/secure-proxy-manager/backend-go/internal/workers"
@@ -148,10 +150,10 @@ func run() error {
 	// The notification queue is a worker like the six below: cancelled by the
 	// same context and covered by the same drain, so shutdown does not silently
 	// discard queued security alerts (SECURE-CONC-01).
-	notify := handlers.NewNotifyQueue(workerCtx, db, cfg.EncryptionKey)
+	notifyQ := notify.NewQueue(workerCtx, db, cfg.EncryptionKey)
 	// Log forwarding to a syslog server or SIEM: fed by the log tailer and the
 	// audit log, configured in the settings and re-read every 10 seconds.
-	forwarder := logforward.New(func() logforward.Config { return handlers.LogForwardConfig(db) }, logforward.QueueCapacity)
+	forwarder := logforward.New(func() logforward.Config { return logforward.LoadConfig(db) }, logforward.QueueCapacity)
 	logforward.SetDefault(forwarder)
 	database.SetAuditHook(logforward.Audit)
 	go forwarder.Run(workerCtx)
@@ -176,13 +178,13 @@ func run() error {
 	// a full queue drops the event rather than stall the worker.
 	workers.SetAlertSink(func(event map[string]any) {
 		select {
-		case notify <- event:
+		case notifyQ <- event:
 		default:
 			metrics.NotificationDropped()
 			log.Warn().Interface("event_type", event["event_type"]).Msg("alert queue full; event dropped")
 		}
 	})
-	workers.StartProxyWatch(workerCtx, proxyURLHost(cfg.ProxyURL), func(ctx context.Context) bool { return handlers.ProbeProxy(ctx, cfg.ProxyURL) })
+	workers.StartProxyWatch(workerCtx, proxyURLHost(cfg.ProxyURL), func(ctx context.Context) bool { return proxycfg.ProbeProxy(ctx, cfg.ProxyURL) })
 	// Reads the WAF's client signals as trajectories (internal/trajectory).
 	workers.StartTrajectoryWatch(workerCtx, db)
 	workers.StartUpdateChecker(workerCtx, "", cfg.UpdateCheck)
@@ -216,7 +218,7 @@ func run() error {
 	}
 
 	// Register handler groups.
-	handlers.NewAuthHandlers(database.NewAuthStore(db), authSvc, cfg, notify, hub).Register(r)
+	handlers.NewAuthHandlers(database.NewAuthStore(db), authSvc, cfg, notifyQ, hub).Register(r)
 	handlers.NewClientSetupHandlers(db, cfg).Register(r)
 	// The stack's own addresses (loopback, the subnets the backend shares
 	// with the proxy): not clients, so no client count includes them.
@@ -228,7 +230,7 @@ func run() error {
 	handlers.NewLogHandlers(db).WithSources(internalSources).Register(r, authMW)
 	handlers.NewSettingsHandlers(db, cfg).Register(r, authMW)
 	handlers.NewBlacklistHandlers(db, cfg).Register(r, authMW)
-	handlers.NewSecurityHandlers(db, authSvc, cfg, notify).Register(r, authMW)
+	handlers.NewSecurityHandlers(db, authSvc, cfg, notifyQ).Register(r, authMW)
 	handlers.NewMaintenanceHandlers(db, cfg).Register(r, authMW)
 	handlers.NewAnalyticsHandlers(db, cfg).WithSysInfo(handlers.WorkerSysInfo{}).WithSources(internalSources).Register(r, authMW)
 	handlers.NewDatabaseHandlers(db).Register(r, authMW)

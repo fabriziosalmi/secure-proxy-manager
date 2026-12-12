@@ -7,10 +7,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/textproto"
-	"sync/atomic"
 	"testing"
 
-	"github.com/go-icap/icap"
+	"secure-proxy-waf/internal/icap"
 
 	"secure-proxy-waf/internal/crs"
 	"secure-proxy-waf/internal/engine"
@@ -64,7 +63,7 @@ func TestHandleOptions(t *testing.T) {
 // ISTag must be present on REQMOD/RESPMOD and must change when the effective
 // ruleset changes, so Squid invalidates cached verdicts after a toggle.
 func TestISTag(t *testing.T) {
-	if istagBase == "" {
+	if wafSrv.ISTagBase() == "" {
 		initISTag()
 	}
 	first := currentISTag()
@@ -80,7 +79,7 @@ func TestISTag(t *testing.T) {
 	}
 
 	// A category toggle bumps the epoch → ISTag changes.
-	atomic.AddUint64(&istagEpoch, 1)
+	wafSrv.BumpISTag()
 	if second := currentISTag(); second == first {
 		t.Errorf("ISTag did not change after ruleset change: still %q", second)
 	}

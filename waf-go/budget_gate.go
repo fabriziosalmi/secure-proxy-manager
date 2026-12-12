@@ -14,7 +14,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/go-icap/icap"
+	"secure-proxy-waf/internal/icap"
 
 	"secure-proxy-waf/internal/budget"
 	"secure-proxy-waf/internal/engine"
@@ -134,7 +134,7 @@ func logOverBudget(method, outcome string, req *icap.Request) {
 // in time. It was not inspected, so it is refused with a 503, fail closed,
 // unless WAF_FAIL_OPEN=1 chose availability over inspection.
 func refuseOverBudget(w icap.ResponseWriter, req *icap.Request, eventID string) {
-	if wafFailOpen {
+	if wafSrv.FailOpen {
 		budgetFailOpen.Add(1)
 		logOverBudget("REQMOD", "passed uninspected (WAF_FAIL_OPEN=1)", req)
 		passThrough(w, req)

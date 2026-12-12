@@ -15,13 +15,52 @@ for at least one minor release before disappearing.
 
 ## [Unreleased]
 
+## [3.45.1] - 2026-12-12
+
+Hardens the proxy container capabilities, reduces memory pressure during
+blacklist feed imports, internalizes the unmaintained ICAP server library, and
+separates transport handlers from background infrastructure. No change is
+marked **BREAKING** and `X-API-Version` stays 1.
+
+**Upgrade notes.**
+- No migration: `spm`, `spm-mcp`, and the web UI need no change.
+
 ### Security
 
+- **Production proxy container drops all Linux capabilities.**
+  `deploy/docker-compose.prod.yml` now matches `docker-compose.yml` (#757) by
+  setting `cap_drop: [ALL]` on the `proxy` service and granting back only the
+  eight capabilities its data plane uses (`NET_ADMIN`, `CHOWN`, `FOWNER`,
+  `DAC_OVERRIDE`, `SETUID`, `SETGID`, `KILL`, `NET_BIND_SERVICE`).
+- **Unmaintained `github.com/go-icap/icap` dependency removed from `waf-go`.**
+  The ICAP server implementation is now maintained in `waf-go/internal/icap`
+  (preserving its BSD-3-Clause license) without its deprecated `io/ioutil`
+  calls. A temporary accept error, such as too many open files, is retried
+  after a pause that grows to one second; the library retried it at once.
 - The backend and the WAF are built with Go 1.27.5 and golang.org/x/net 0.64.0,
   which fix GO-2026-7037 to 7039, GO-2026-7049, GO-2026-7051 and GO-2026-7052.
 - Both compose files pin grafana 13.4.0, which no longer carries CVE-2026-116591
   and CVE-2026-137181, and prometheus 3.17.0, which fixes CVE-2026-78661.
 - tailscale 1.106.5 fixes CVE-2026-107494, CVE-2026-124709 and CVE-2026-140044.
+
+### Performance
+
+- **Blacklist feed imports deduplicate via chunked indexed SQL lookups.**
+  `backend-go/internal/handlers/blacklists.go` no longer loads the entire
+  blacklist table into a Go map before inserting imported entries; it queries
+  existing rows in 500-item `IN (...)` chunks against the SQLite `UNIQUE`
+  index.
+
+### Changed
+
+- **Backend composition root decoupled from HTTP handlers.** Notification
+  queueing, log-forward configuration loading, and proxy TCP probing moved out
+  of `backend-go/internal/handlers` into `internal/notify`,
+  `internal/logforward`, and `internal/proxycfg`.
+- **WAF runtime state encapsulated in `waf-go/internal/runtime.Server`.**
+  Package-level mutable globals (notification channel and counters, fail-open
+  flag, IP block tracker, and ISTag epoch) are now owned by a struct rather
+  than `package main` globals.
 
 ## [3.45.0] - 2026-11-26
 

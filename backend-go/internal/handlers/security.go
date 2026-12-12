@@ -8,7 +8,6 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -20,156 +19,18 @@ import (
 	"github.com/fabriziosalmi/secure-proxy-manager/backend-go/internal/metrics"
 	appMW "github.com/fabriziosalmi/secure-proxy-manager/backend-go/internal/middleware"
 	"github.com/fabriziosalmi/secure-proxy-manager/backend-go/internal/models"
+	"github.com/fabriziosalmi/secure-proxy-manager/backend-go/internal/notify"
 	"github.com/fabriziosalmi/secure-proxy-manager/backend-go/internal/privacy"
 	"github.com/fabriziosalmi/secure-proxy-manager/backend-go/internal/validate"
 	"github.com/fabriziosalmi/secure-proxy-manager/backend-go/internal/workers"
 )
 
 // NotifyQueue is a bounded channel for fire-and-forget security notifications.
-type NotifyQueue chan map[string]any
+type NotifyQueue = notify.Queue
 
-// NewNotifyQueue creates the queue and starts its dispatcher under ctx. The
-// dispatcher applies the notification limits (notify_limit.go: grouping per
-// address and a cap per channel), turns what passes into one delivery per
-// configured channel and hands each to that channel's own worker (see
-// notify.go), so a channel that is down delays only itself.
-//
-// The worker used to be spawned with no owner: nothing tracked it, nothing
-// cancelled it, and the channel was never closed, so shutdown discarded
-// whatever was still buffered — up to 256 events plus the one being delivered,
-// on the path that carries login-failure and WAF-block alerts. The restart most
-// likely to lose them is a restart during an attack (SECURE-CONC-01).
-//
-// It also emitted no liveness signal. The six background workers report a
-// last-success timestamp precisely so an idle worker is distinguishable from a
-// stopped one; this queue's counters stay flat when it dies, and flat is also
-// what a quiet week looks like — so it could stop with no observable difference
-// (SECURE-OBS-01).
-func NewNotifyQueue(ctx context.Context, db *sql.DB, encKey string) NotifyQueue {
-	ticker := time.NewTicker(notifyFlushInterval)
-	return startNotifyQueue(ctx, db, encKey, time.Now, ticker.C, ticker.Stop)
-}
-
-// notifyFlushInterval is how often the dispatcher closes the groups whose
-// window has ended and sends the held-back notices that are due, so a digest
-// arrives within this long of its window's end. It is also the heartbeat.
-const notifyFlushInterval = 5 * time.Second
-
-// notifyQueueSize bounds what the dispatcher may have waiting.
-const notifyQueueSize = 256
-
-// startNotifyQueue is NewNotifyQueue with the clock and the flush tick given,
-// so tests drive time instead of sleeping. stop, if set, runs when the
-// dispatcher returns.
 func startNotifyQueue(ctx context.Context, db *sql.DB, encKey string,
 	now func() time.Time, tick <-chan time.Time, stop func()) NotifyQueue {
-	q := make(NotifyQueue, notifyQueueSize)
-	fan := newNotifyFanout()
-	lim := newNotifyLimiter(now)
-	settingsCache := &notifySettingsCache{
-		load: func() (map[string]string, bool) { return notifySettingsLoad(db, encKey) },
-		now:  now,
-	}
-	workers.Track(func() {
-		if stop != nil {
-			defer stop()
-		}
-		// Heartbeat before the receive as well as after a delivery, so the
-		// signal reports that the loop is alive rather than that something was
-		// recently sent: a queue with nothing to do must still look alive.
-		metrics.WorkerHeartbeat("notify_queue")
-		// deliver sends ev to every configured channel that is under its cap.
-		deliver := func(settings map[string]string, limits notifyLimits, ev map[string]any) {
-			for _, d := range buildDeliveries(settings, ev) {
-				if lim.allow(d.channel, limits) {
-					fan.submit(d)
-				}
-			}
-		}
-		dispatch := func(event map[string]any) {
-			// From the cache: one read for a burst, while a save through the
-			// handlers still applies to the next event (the page marks these
-			// settings Live; see notifySettingsCache).
-			settings, ok := settingsCache.get()
-			if !ok {
-				return
-			}
-			limits := limitsFrom(settings)
-			if !limits.wants(event) {
-				return
-			}
-			for _, ev := range lim.admit(event, limits) {
-				deliver(settings, limits, ev)
-			}
-		}
-		// flush sends the digests of the groups whose window has closed (every
-		// open group when final) and the held-back notices that are due. The
-		// settings are read only when there is something to send.
-		flush := func(final bool) {
-			var digests []map[string]any
-			if final {
-				digests = lim.flushAll()
-			} else {
-				digests = lim.expire()
-			}
-			if len(digests) == 0 && !lim.holding() {
-				return
-			}
-			settings, ok := settingsCache.get()
-			if !ok {
-				lim.forgetHeld()
-				return
-			}
-			limits := limitsFrom(settings)
-			for _, ev := range digests {
-				deliver(settings, limits, ev)
-			}
-			for channel, count := range lim.notices(limits, final) {
-				for _, d := range buildDeliveries(settings, heldNotice(count, now())) {
-					if d.channel == channel {
-						fan.submit(d)
-					}
-				}
-			}
-		}
-		// drain dispatches what is queued, at most limit events (no limit
-		// when negative), and returns when the queue is empty.
-		drain := func(limit int) {
-			for i := 0; limit < 0 || i < limit; i++ {
-				select {
-				case event := <-q:
-					dispatch(event)
-				default:
-					return
-				}
-			}
-		}
-		for {
-			select {
-			case <-ctx.Done():
-				// Hand what is already queued to the channel workers, then the
-				// open digests and the held-back notices, then close their
-				// queues: each drains what it holds and returns, so a restart
-				// during an attack does not discard what was counted. Shutdown
-				// bounds the wait, so a wedged webhook cannot hold the process.
-				drain(-1)
-				flush(true)
-				fan.close()
-				log.Info().Msg("notification queue drained")
-				return
-			case event := <-q:
-				dispatch(event)
-				metrics.WorkerHeartbeat("notify_queue")
-			case <-tick:
-				// What was queued before the tick is counted before the flush,
-				// at most one queue's worth so a flood cannot hold it off.
-				drain(notifyQueueSize)
-				flush(false)
-				metrics.WorkerHeartbeat("notify_queue")
-			}
-		}
-	})
-	return q
+	return notify.StartQueue(ctx, db, encKey, now, tick, stop)
 }
 
 type SecurityHandlers struct {
@@ -445,17 +306,6 @@ func (h *SecurityHandlers) TestNotification(w http.ResponseWriter, r *http.Reque
 }
 
 // ── notification dispatcher ───────────────────────────────────────────────────
-
-// titleCase replaces deprecated strings.Title — capitalises first letter of each word.
-func titleCase(s string) string {
-	words := strings.Fields(s)
-	for i, w := range words {
-		if len(w) > 0 {
-			words[i] = strings.ToUpper(w[:1]) + w[1:]
-		}
-	}
-	return strings.Join(words, " ")
-}
 
 // wafEventFrom reads a waf_block alert's details, as the WAF sends them
 // (notifyBlock in waf-go/main.go). An alert with no event ID is not stored:

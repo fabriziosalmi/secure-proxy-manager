@@ -16,7 +16,7 @@ func noRetryDelay(t *testing.T) {
 	t.Cleanup(func() { notifyRetryDelay = prev })
 }
 
-func failedCount(reason string) int64 { return notifyFailed[reason].Load() }
+func failedCount(reason string) int64 { return wafSrv.NotifyFailed[reason].Load() }
 
 // A delivery the backend refuses or cannot take is counted by reason. A 4xx is
 // a configuration problem (a wrong token) and is not retried; a 5xx or a
@@ -115,13 +115,13 @@ func TestShutdownDeliversQueuedAlerts(t *testing.T) {
 	noRetryDelay(t)
 	drainNotifications()
 	var got atomic.Int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		time.Sleep(20 * time.Millisecond)
 		got.Add(1)
 		w.WriteHeader(200)
 	}))
-	defer srv.Close()
-	t.Setenv("BACKEND_URL", srv.URL)
+	defer backend.Close()
+	t.Setenv("BACKEND_URL", backend.URL)
 	t.Setenv("INTERNAL_ALERT_TOKEN", "t0ken")
 
 	for i := 0; i < 5; i++ {
@@ -133,7 +133,7 @@ func TestShutdownDeliversQueuedAlerts(t *testing.T) {
 	defer close(stop)
 
 	if !drainPendingAlerts(2 * time.Second) {
-		t.Fatalf("pending alerts not drained: %d left", notifyPending.Load())
+		t.Fatalf("pending alerts not drained: %d left", wafSrv.NotifyPending.Load())
 	}
 	if got.Load() != 5 {
 		t.Errorf("backend received %d alerts, want 5", got.Load())
@@ -143,8 +143,8 @@ func TestShutdownDeliversQueuedAlerts(t *testing.T) {
 // The drain gives up at its deadline instead of holding shutdown forever.
 func TestShutdownDrainHasADeadline(t *testing.T) {
 	drainNotifications()
-	notifyPending.Add(1)
-	defer notifyPending.Add(-1)
+	wafSrv.NotifyPending.Add(1)
+	defer wafSrv.NotifyPending.Add(-1)
 	start := time.Now()
 	if drainPendingAlerts(100 * time.Millisecond) {
 		t.Error("drain reported success with an alert still pending")

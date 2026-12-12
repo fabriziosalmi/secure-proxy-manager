@@ -20,16 +20,16 @@ import (
 	"runtime/debug"
 	"strconv"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
 
-	"github.com/go-icap/icap"
+	"secure-proxy-waf/internal/icap"
 
 	"secure-proxy-waf/internal/engine"
 	"secure-proxy-waf/internal/inspect"
 	"secure-proxy-waf/internal/policy"
+	wafruntime "secure-proxy-waf/internal/runtime"
 )
 
 const (
@@ -40,32 +40,9 @@ const (
 // ── Configuration ───────────────────────────────────────────────────────────
 
 var (
-	// wafFailOpen controls behaviour when a REQMOD handler panics. Default is
-	// fail-CLOSED (block the request) — a handler that crashed cannot vouch for
-	// traffic. Operators who prefer availability over inspection can set
-	// WAF_FAIL_OPEN=1 to let such requests through unmodified.
-	wafFailOpen = false
-
-	tarPitDelay    = 10 * time.Second
-	ipBlockTracker = make(map[string][]time.Time)
-	trackerMutex   sync.Mutex
-
-	// Bounded notification channel — circuit breaker for backend alerts
-	notifyChan    = make(chan map[string]interface{}, 64)
-	notifyDropped atomic.Int64
-	// notifyPending counts alerts queued or being delivered, so shutdown can
-	// wait for them instead of exiting with them in the queue.
-	notifyPending atomic.Int64
-	// notifyFailed counts deliveries that did not reach the backend, by
-	// reason. They used to be a log line each and no metric, so with a wrong
-	// token every alert was lost while waf_notify_dropped_total stayed 0.
-	notifyFailed = map[string]*atomic.Int64{
-		"network":       new(atomic.Int64), // no answer, after the retries
-		"rejected":      new(atomic.Int64), // 4xx: a credential or request problem, not retried
-		"server_error":  new(atomic.Int64), // 5xx, after the retries
-		"no_credential": new(atomic.Int64), // no service token (env or file) and BASIC_AUTH_* unset
-		"rate_limited":  new(atomic.Int64), // 429, after the retries
-	}
+	// wafSrv encapsulates the WAF's mutable runtime state (fail-open mode,
+	// tar-pit block tracker, bounded backend alert queue, and ISTag epoch).
+	wafSrv = wafruntime.NewServer()
 
 	// bodyTruncatedCount counts requests whose body exceeded maxBodyInspectSize,
 	// so only a 1 MB prefix was scanned. Surfaced via /metrics so the coverage
@@ -87,13 +64,6 @@ var (
 	// regex rules would only see compressed bytes. Surfaced so operators know
 	// response-side coverage has a hole rather than assuming everything was clean.
 	respmodUninspectable atomic.Int64
-
-	// Reusable HTTP client for backend notifications (avoid alloc per call)
-	notifyClient = &http.Client{Timeout: 3 * time.Second, Transport: &http.Transport{
-		MaxIdleConns:        10,
-		MaxIdleConnsPerHost: 5,
-		IdleConnTimeout:     60 * time.Second,
-	}}
 )
 
 // ── ICAP ISTag (RFC 3507 §4.7) ───────────────────────────────────────────────
@@ -103,11 +73,6 @@ var (
 // toggle. We derive a stable base from the loaded rules + the startup disabled
 // set, and bump an atomic epoch on every runtime change (no lock on the hot
 // path). The value is emitted on OPTIONS and every REQMOD/RESPMOD response.
-var (
-	istagBase  string // 16-hex digest of the rules + startup-disabled categories
-	istagEpoch uint64 // bumped on every runtime ruleset change (category toggle)
-)
-
 // initISTag must run after loadCustomRules() and after the env-disabled set is
 // populated, so both are folded into the base digest.
 func initISTag() {
@@ -137,12 +102,12 @@ func initISTag() {
 	}
 	// So does the policy; a reload bumps the epoch as a toggle does.
 	fmt.Fprintf(h, "P:%s\n", currentPolicy.Load().Digest())
-	istagBase = hex.EncodeToString(h.Sum(nil))[:16]
+	wafSrv.SetISTagBase(hex.EncodeToString(h.Sum(nil))[:16])
 }
 
 // currentISTag returns the quoted ISTag for the current effective ruleset.
 func currentISTag() string {
-	return `"` + istagBase + "-" + strconv.FormatUint(atomic.LoadUint64(&istagEpoch), 36) + `"`
+	return wafSrv.CurrentISTag()
 }
 
 // eng is the WAF's detection engine: the single wire from this composition root
@@ -199,7 +164,7 @@ func init() {
 	setupLogging()
 	switch strings.ToLower(strings.TrimSpace(os.Getenv("WAF_FAIL_OPEN"))) {
 	case "1", "true", "yes", "on":
-		wafFailOpen = true
+		wafSrv.FailOpen = true
 		slog.Warn("WAF_FAIL_OPEN=1: REQMOD handler panics will ALLOW traffic (availability over security)")
 	}
 
@@ -261,7 +226,7 @@ const notifyAttempts = 3
 var notifyRetryDelay = func(attempt int) time.Duration { return time.Duration(250<<attempt) * time.Millisecond }
 
 func notifyBackend(data map[string]interface{}) {
-	deliverBackend("/api/internal/alert", data, notifyFailed)
+	deliverBackend("/api/internal/alert", data, wafSrv.NotifyFailed)
 }
 
 // deliverBackend posts data to the backend's internal path with the service
@@ -318,7 +283,7 @@ func deliverBackend(path string, data map[string]interface{}, failed map[string]
 		}
 		req.Header.Set("Content-Type", "application/json")
 
-		resp, err := notifyClient.Do(req)
+		resp, err := wafSrv.NotifyClient.Do(req)
 		if err != nil {
 			if attempt == notifyAttempts-1 {
 				failed["network"].Add(1)
@@ -363,7 +328,7 @@ func deliverBackend(path string, data map[string]interface{}, failed map[string]
 func recoverICAP(w icap.ResponseWriter, method string) {
 	if r := recover(); r != nil {
 		slog.Error("PANIC in ICAP handler", "method", method, "panic", fmt.Sprint(r), "stack", string(debug.Stack()))
-		if method == "REQMOD" && !wafFailOpen {
+		if method == "REQMOD" && !wafSrv.FailOpen {
 			sendBlockResponse(w, "WAF_INTERNAL_ERROR", eng.BlockThreshold(), "")
 			return
 		}
@@ -776,39 +741,18 @@ func notifyBlock(a blockAlert) {
 		},
 		"level": "error",
 	}
-	notifyPending.Add(1)
-	select {
-	case notifyChan <- alertData:
-	default:
-		notifyPending.Add(-1)
-		notifyDropped.Add(1)
-	}
+	wafSrv.EnqueueAlert(alertData)
 }
 
 // notifyWorker delivers queued alerts until stop is closed (nil: forever).
 func notifyWorker(stop <-chan struct{}) {
-	for {
-		select {
-		case <-stop:
-			return
-		case data := <-notifyChan:
-			notifyBackend(data)
-			notifyPending.Add(-1)
-		}
-	}
+	wafSrv.RunNotifyWorker(stop, notifyBackend)
 }
 
 // drainPendingAlerts waits until every queued alert has been delivered or has
 // failed, or until timeout; it reports whether the queue emptied.
 func drainPendingAlerts(timeout time.Duration) bool {
-	deadline := time.Now().Add(timeout)
-	for notifyPending.Load() > 0 {
-		if time.Now().After(deadline) {
-			return false
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	return true
+	return wafSrv.DrainPendingAlerts(timeout)
 }
 
 // blockResponse blocks a response in RESPMOD. It used to write the block page
@@ -835,33 +779,10 @@ func tarPit(clientIP string) {
 	if clientIP == "unknown" {
 		return
 	}
-	trackerMutex.Lock()
-	now := time.Now()
-	var validBlocks []time.Time
-	for _, t := range ipBlockTracker[clientIP] {
-		if now.Sub(t) < 60*time.Second {
-			validBlocks = append(validBlocks, t)
-		}
-	}
-	validBlocks = append(validBlocks, now)
-
-	// Cap tracker size to prevent unbounded growth under DDoS
-	if len(ipBlockTracker) > 10000 {
-		for ip := range ipBlockTracker {
-			if ip != clientIP {
-				delete(ipBlockTracker, ip)
-				break // remove one stale entry per block event
-			}
-		}
-	}
-
-	ipBlockTracker[clientIP] = validBlocks
-	blockCount := len(validBlocks)
-	trackerMutex.Unlock()
-
+	blockCount := wafSrv.RecordBlock(clientIP, time.Now())
 	if blockCount > 3 {
-		slog.Info("TAR-PITTING", "client_ip", clientIP, "blocks_last_minute", blockCount, "delay", tarPitDelay.String())
-		time.Sleep(tarPitDelay)
+		slog.Info("TAR-PITTING", "client_ip", clientIP, "blocks_last_minute", blockCount, "delay", wafSrv.TarPitDelay.String())
+		time.Sleep(wafSrv.TarPitDelay)
 		slog.Info("TAR-PIT released", "client_ip", clientIP)
 	}
 }
@@ -1020,28 +941,13 @@ func main() {
 		go notifyWorker(nil)
 		go signalWorker(nil)
 	}
-	log.Printf("Notification worker pool: %d workers, queue=%d\n", maxNotifyWorkers, cap(notifyChan))
+	log.Printf("Notification worker pool: %d workers, queue=%d\n", maxNotifyWorkers, cap(wafSrv.NotifyChan))
 
 	// Periodic cleanup of ipBlockTracker (prevents unbounded growth from drive-by IPs)
 	go func() {
 		for {
 			time.Sleep(30 * time.Second)
-			trackerMutex.Lock()
-			now := time.Now()
-			for ip, times := range ipBlockTracker {
-				var valid []time.Time
-				for _, t := range times {
-					if now.Sub(t) < 60*time.Second {
-						valid = append(valid, t)
-					}
-				}
-				if len(valid) == 0 {
-					delete(ipBlockTracker, ip)
-				} else {
-					ipBlockTracker[ip] = valid
-				}
-			}
-			trackerMutex.Unlock()
+			wafSrv.CleanupBlockTracker(time.Now())
 		}
 	}()
 
@@ -1100,7 +1006,7 @@ func main() {
 	defer stopSignals()
 	go func() {
 		<-sigCtx.Done()
-		pending := notifyPending.Load()
+		pending := wafSrv.NotifyPending.Load()
 		drained := drainPendingAlerts(5 * time.Second)
 		trafficLog.Close()
 		slog.Info("WAF shutting down", "alerts_pending_at_signal", pending, "alerts_delivered", drained)
@@ -1370,12 +1276,12 @@ func (h *MgmtHandlers) MetricsHandler(w http.ResponseWriter, r *http.Request) {
 		trafficLogDropped.Load(),
 		trafficWritable,
 		trafficLogSinkDropped.Load(),
-		notifyDropped.Load(),
-		notifyFailed["network"].Load(),
-		notifyFailed["rejected"].Load(),
-		notifyFailed["server_error"].Load(),
-		notifyFailed["no_credential"].Load(),
-		notifyFailed["rate_limited"].Load(),
+		wafSrv.NotifyDropped.Load(),
+		wafSrv.NotifyFailed["network"].Load(),
+		wafSrv.NotifyFailed["rejected"].Load(),
+		wafSrv.NotifyFailed["server_error"].Load(),
+		wafSrv.NotifyFailed["no_credential"].Load(),
+		wafSrv.NotifyFailed["rate_limited"].Load(),
 		bodyTruncatedCount.Load(),
 		respmodUninspectable.Load(),
 		tlsHandshakes.Load(),
@@ -1496,8 +1402,8 @@ func (h *MgmtHandlers) CategoriesToggleHandler(w http.ResponseWriter, r *http.Re
 		return
 	}
 	eng.SetCategoryEnabled(req.Category, req.Enabled)
-	atomic.AddUint64(&istagEpoch, 1) // effective ruleset changed → new ISTag so Squid drops cached verdicts
-	eng.SafeCache().Invalidate()     // Clear cache since rules changed
+	wafSrv.BumpISTag()           // effective ruleset changed → new ISTag so Squid drops cached verdicts
+	eng.SafeCache().Invalidate() // Clear cache since rules changed
 	slog.Info("WAF category toggled", "category", req.Category, "enabled", req.Enabled)
 	w.Header().Set("Content-Type", "application/json")
 	fmt.Fprintf(w, `{"status":"ok","category":"%s","enabled":%v}`, req.Category, req.Enabled)
@@ -1538,7 +1444,7 @@ func (h *MgmtHandlers) HeuristicsToggleHandler(w http.ResponseWriter, r *http.Re
 		http.Error(w, `{"error":"unknown heuristic"}`, http.StatusBadRequest)
 		return
 	}
-	atomic.AddUint64(&istagEpoch, 1)
+	wafSrv.BumpISTag()
 	eng.SafeCache().Invalidate()
 	slog.Info("WAF heuristic toggled", "heuristic", req.Heuristic, "enabled", req.Enabled)
 	w.Header().Set("Content-Type", "application/json")

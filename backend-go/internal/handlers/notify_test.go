@@ -16,6 +16,7 @@ import (
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 
+	"github.com/fabriziosalmi/secure-proxy-manager/backend-go/internal/notify"
 	"github.com/fabriziosalmi/secure-proxy-manager/backend-go/internal/workers"
 )
 
@@ -48,26 +49,26 @@ func TestBuildDeliveriesFormatsEachChannel(t *testing.T) {
 	}
 	got := map[string]delivery{}
 	for _, d := range buildDeliveries(settings, event) {
-		got[d.channel] = d
+		got[d.Channel] = d
 	}
 	if len(got) != 5 {
 		t.Fatalf("got %d channels, want 5: %v", len(got), got)
 	}
-	if got["gotify"].url != "https://gotify.example/message?token=tok" {
-		t.Errorf("gotify url = %q", got["gotify"].url)
+	if got["gotify"].URL != "https://gotify.example/message?token=tok" {
+		t.Errorf("gotify url = %q", got["gotify"].URL)
 	}
-	if got["telegram"].url != "https://api.telegram.org/botbot/sendMessage" {
-		t.Errorf("telegram url = %q", got["telegram"].url)
+	if got["telegram"].URL != "https://api.telegram.org/botbot/sendMessage" {
+		t.Errorf("telegram url = %q", got["telegram"].URL)
 	}
-	if got["ntfy"].url != "https://ntfy.example/alerts" || got["ntfy"].headers["Priority"] != "urgent" {
+	if got["ntfy"].URL != "https://ntfy.example/alerts" || got["ntfy"].Headers["Priority"] != "urgent" {
 		t.Errorf("ntfy = %+v", got["ntfy"])
 	}
 	var hook map[string]any
-	if err := json.Unmarshal(got["webhook"].body, &hook); err != nil || hook["event_type"] != "waf_block" {
-		t.Errorf("webhook body = %s (%v)", got["webhook"].body, err)
+	if err := json.Unmarshal(got["webhook"].Body, &hook); err != nil || hook["event_type"] != "waf_block" {
+		t.Errorf("webhook body = %s (%v)", got["webhook"].Body, err)
 	}
 	var teams map[string]any
-	_ = json.Unmarshal(got["teams"].body, &teams)
+	_ = json.Unmarshal(got["teams"].Body, &teams)
 	if teams["themeColor"] != "FF0000" {
 		t.Errorf("teams colour for an error = %v", teams["themeColor"])
 	}
@@ -95,25 +96,25 @@ func waitForWorkers(t *testing.T) {
 // httptest servers on loopback, which the production client refuses.
 func fastNotify(t *testing.T, timeout time.Duration) {
 	t.Helper()
-	oldT, oldB, oldN, oldC := notifyTimeout, notifyBackoff, notifyMaxTries, notifyHTTPClient
-	notifyTimeout, notifyMaxTries = timeout, 2
-	notifyBackoff = func(int) time.Duration { return 5 * time.Millisecond }
-	notifyHTTPClient = func() *http.Client { return &http.Client{Timeout: notifyTimeout} }
-	t.Cleanup(func() { notifyTimeout, notifyBackoff, notifyMaxTries, notifyHTTPClient = oldT, oldB, oldN, oldC })
+	oldT, oldB, oldN, oldC := notify.Timeout, notify.Backoff, notify.MaxTries, notify.HTTPClient
+	notify.Timeout, notify.MaxTries = timeout, 2
+	notify.Backoff = func(int) time.Duration { return 5 * time.Millisecond }
+	notify.HTTPClient = func() *http.Client { return &http.Client{Timeout: notify.Timeout} }
+	t.Cleanup(func() { notify.Timeout, notify.Backoff, notify.MaxTries, notify.HTTPClient = oldT, oldB, oldN, oldC })
 }
 
 func TestWebhookCarriesTheBearerTokenOnlyWhenOneIsSet(t *testing.T) {
 	event := map[string]any{"event_type": "waf_block", "level": "error", "message": "m"}
 	with := buildDeliveries(map[string]string{"webhook_url": "https://hook.example/x", "webhook_bearer_token": "s3cr3t-token"}, event)
-	if len(with) != 1 || with[0].headers["Authorization"] != "Bearer s3cr3t-token" {
+	if len(with) != 1 || with[0].Headers["Authorization"] != "Bearer s3cr3t-token" {
 		t.Fatalf("with a token: %+v", with)
 	}
 	without := buildDeliveries(map[string]string{"webhook_url": "https://hook.example/x"}, event)
-	if _, ok := without[0].headers["Authorization"]; ok {
-		t.Errorf("without a token the webhook still carries Authorization: %v", without[0].headers)
+	if _, ok := without[0].Headers["Authorization"]; ok {
+		t.Errorf("without a token the webhook still carries Authorization: %v", without[0].Headers)
 	}
 	// The shared JSON header map must not have been modified by the first call.
-	if _, ok := jsonHeader["Authorization"]; ok {
+	if _, ok := notify.JSONHeader["Authorization"]; ok {
 		t.Error("the token leaked into the header map every channel shares")
 	}
 }
@@ -224,7 +225,7 @@ func TestADeliveryToThisHostIsRefused(t *testing.T) {
 	hit := false
 	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { hit = true }))
 	defer srv.Close()
-	res := delivery{channel: "webhook", url: srv.URL, body: []byte("{}")}.sendTries(notifyHTTPClient(), 1)
+	res := delivery{Channel: "webhook", URL: srv.URL, Body: []byte("{}")}.SendTries(notify.HTTPClient(), 1)
 	if res.Delivered || !strings.Contains(res.Error, "this host or to the proxy stack") {
 		t.Errorf("result = %+v, want refused", res)
 	}
@@ -265,7 +266,7 @@ func TestADeadChannelDoesNotDelayTheOthers(t *testing.T) {
 		}
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	q := NewNotifyQueue(ctx, db, "0000000000000000000000000000000000000000000000000000000000000000")
+	q := notify.NewQueue(ctx, db, "0000000000000000000000000000000000000000000000000000000000000000")
 	// Unblock the stalled endpoint, stop the workers and wait for them, so none
 	// outlives the test.
 	defer func() { close(release); cancel(); waitForWorkers(t) }()
@@ -298,7 +299,7 @@ func TestQueuedAlertsAreDeliveredOnShutdown(t *testing.T) {
 		_, _ = db.Exec("INSERT OR REPLACE INTO settings(setting_name,setting_value) VALUES(?,?)", k, v)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	q := NewNotifyQueue(ctx, db, "0000000000000000000000000000000000000000000000000000000000000000")
+	q := notify.NewQueue(ctx, db, "0000000000000000000000000000000000000000000000000000000000000000")
 	// Five addresses, so grouping (notify_limit.go) delivers each at once.
 	for i := 0; i < 5; i++ {
 		q <- map[string]any{"event_type": "e", "message": "m", "level": "info", "client_ip": fmt.Sprintf("192.0.2.%d", i+1)}

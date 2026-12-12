@@ -1,6 +1,6 @@
 services:
   web:
-    image: ghcr.io/fabriziosalmi/secure-proxy-manager-web:${SPM_IMAGE_TAG:-v3.45.0}
+    image: ghcr.io/fabriziosalmi/secure-proxy-manager-web:${SPM_IMAGE_TAG:-v3.45.1}
     ports:
       - "80:8011"     # HTTP (redirect + ACME challenges)
       - "443:8443"    # HTTPS (main UI)
@@ -57,7 +57,7 @@ services:
     restart: unless-stopped
 
   waf:
-    image: ghcr.io/fabriziosalmi/secure-proxy-manager-waf:${SPM_IMAGE_TAG:-v3.45.0}
+    image: ghcr.io/fabriziosalmi/secure-proxy-manager-waf:${SPM_IMAGE_TAG:-v3.45.1}
     volumes:
       - ./config:/config:ro
       # NOTE: ./data is deliberately NOT mounted here — see the comment in the
@@ -124,7 +124,7 @@ services:
     restart: unless-stopped
 
   backend:
-    image: ghcr.io/fabriziosalmi/secure-proxy-manager-backend:${SPM_IMAGE_TAG:-v3.45.0}
+    image: ghcr.io/fabriziosalmi/secure-proxy-manager-backend:${SPM_IMAGE_TAG:-v3.45.1}
     ports:
       - "127.0.0.1:5001:5000"
     volumes:
@@ -208,7 +208,7 @@ services:
     restart: unless-stopped
 
   dns:
-    image: ghcr.io/fabriziosalmi/secure-proxy-manager-dns:${SPM_IMAGE_TAG:-v3.45.0}
+    image: ghcr.io/fabriziosalmi/secure-proxy-manager-dns:${SPM_IMAGE_TAG:-v3.45.1}
     volumes:
       - ./config:/config:ro
       - ./logs:/var/log
@@ -255,7 +255,7 @@ services:
     restart: unless-stopped
 
   proxy:
-    image: ghcr.io/fabriziosalmi/secure-proxy-manager-proxy:${SPM_IMAGE_TAG:-v3.45.0}
+    image: ghcr.io/fabriziosalmi/secure-proxy-manager-proxy:${SPM_IMAGE_TAG:-v3.45.1}
     container_name: secure-proxy-manager-proxy
     environment:
       - GUI_IP_WHITELIST=${GUI_IP_WHITELIST:-}
@@ -334,13 +334,20 @@ services:
       - proxy-internal
       - frontend
     restart: unless-stopped
-    # GUARDRAIL: the proxy intentionally has NO `cap_drop: ALL` — it needs the
-    # default caps (CHOWN, SETUID/SETGID, DAC_OVERRIDE) for startup.sh chown +
-    # `su - proxy` and squid's privilege drop + log writing to the shared ./logs
-    # mount. Adding `cap_drop: ALL` without granting those back breaks the data
-    # plane (same class as the 3.10.4/3.10.5 dns CAP_DAC_OVERRIDE bug, threefold).
+    # Match docker-compose.yml (#757): drop all capabilities and keep only the
+    # eight the proxy data plane uses (NET_ADMIN, CHOWN, FOWNER, DAC_OVERRIDE,
+    # SETUID, SETGID, KILL, NET_BIND_SERVICE).
+    cap_drop:
+      - ALL
     cap_add:
       - NET_ADMIN
+      - CHOWN
+      - FOWNER
+      - DAC_OVERRIDE
+      - SETUID
+      - SETGID
+      - KILL
+      - NET_BIND_SERVICE
 
   tailscale:
     image: tailscale/tailscale:v1.106.5@sha256:9119cc18a8d35d208f30dab95072c4311516c05f2419bc58b6f380008d10b387

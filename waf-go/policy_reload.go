@@ -117,7 +117,7 @@ func reloadPolicy(force bool) (bool, error) {
 	policyReloadOK.Add(1)
 	// The verdicts change: Squid must drop its cached ones, and the safe
 	// cache vouches for URLs scored under the old policy.
-	atomic.AddUint64(&istagEpoch, 1)
+	wafSrv.BumpISTag()
 	eng.SafeCache().Invalidate()
 	slog.Info("WAF policy reloaded", "path", policyPath, "mode", p.Mode(), "exceptions", p.Exceptions(),
 		"observe_rules", p.ObserveRules(), "observe_categories", p.ObserveCategories(), "sha256", p.Digest())
