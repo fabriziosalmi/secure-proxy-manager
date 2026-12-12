@@ -10,8 +10,6 @@ import (
 	"testing"
 )
 
-const serverAddr = "localhost:11344"
-
 // REQMOD example 2 from RFC 3507, adjusted for order of headers, etc.
 func TestREQMOD2(t *testing.T) {
 	request :=
@@ -50,12 +48,20 @@ func TestREQMOD2(t *testing.T) {
 			"\r\n"
 
 	HandleFunc("/server", HandleREQMOD2)
-	go ListenAndServe(serverAddr, nil)
-
-	conn, err := net.Dial("tcp", serverAddr)
+	// The listener exists before the dial: starting ListenAndServe in a goroutine
+	// and dialing at once failed when the dial came first.
+	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
-		t.Fatalf("could not connect to ICAP server on localhost")
+		t.Fatalf("listen: %v", err)
 	}
+	defer func() { _ = l.Close() }()
+	go func() { _ = Serve(l, nil) }()
+
+	conn, err := net.Dial("tcp", l.Addr().String())
+	if err != nil {
+		t.Fatalf("could not connect to the ICAP server: %v", err)
+	}
+	defer func() { _ = conn.Close() }()
 
 	io.WriteString(conn, request)
 	respBuffer := make([]byte, len(resp))
