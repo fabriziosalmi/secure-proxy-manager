@@ -65,7 +65,7 @@ linters:
       # take one value today. Neither is actionable.
       - path: _test\.go
         linters: [unparam]
-      # handleOptions must match the go-icap handler signature, which passes a
+      # handleOptions must match the ICAP handler signature, which passes a
       # request the OPTIONS response does not need.
       - path: waf-go/main\.go
         text: "handleOptions - req is unused"

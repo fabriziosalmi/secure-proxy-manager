@@ -84,10 +84,7 @@ func (w *respWriter) WriteHeader(code int, httpMessage interface{}, hasBody bool
 		}
 
 	case *http.Response:
-		header, err = httpResponseHeader(msg)
-		if err != nil {
-			break
-		}
+		header = httpResponseHeader(msg)
 		if hasBody {
 			encap = fmt.Sprintf("res-hdr=0, res-body=%d", len(header))
 		} else {
@@ -120,12 +117,13 @@ func (w *respWriter) WriteHeader(code int, httpMessage interface{}, hasBody bool
 	if status == "" {
 		status = fmt.Sprintf("status code %d", code)
 	}
+	// bw keeps its first error, and finishRequest has no caller to report it to.
 	fmt.Fprintf(bw, "ICAP/1.0 %d %s\r\n", code, status)
-	w.header.Write(bw)
-	io.WriteString(bw, "\r\n")
+	_ = w.header.Write(bw)
+	_, _ = io.WriteString(bw, "\r\n")
 
 	if header != nil {
-		bw.Write(header)
+		_, _ = bw.Write(header)
 	}
 
 	w.wroteHeader = true
@@ -143,10 +141,10 @@ func (w *respWriter) finishRequest() {
 	if w.cw != nil {
 		w.cw.Close()
 		w.cw = nil
-		io.WriteString(w.conn.buf, "\r\n")
+		_, _ = io.WriteString(w.conn.buf, "\r\n")
 	}
 
-	w.conn.buf.Flush()
+	_ = w.conn.buf.Flush()
 }
 
 // httpRequestHeader returns the headers for an HTTP request
@@ -169,18 +167,18 @@ func httpRequestHeader(req *http.Request) (hdr []byte, err error) {
 	uri := req.URL.String()
 
 	fmt.Fprintf(buf, "%s %s %s\r\n", valueOrDefault(req.Method, "GET"), uri, valueOrDefault(req.Proto, "HTTP/1.1"))
-	req.Header.WriteSubset(buf, map[string]bool{
+	_ = req.Header.WriteSubset(buf, map[string]bool{
 		"Transfer-Encoding": true,
 		"Content-Length":    true,
 	})
-	io.WriteString(buf, "\r\n")
+	_, _ = io.WriteString(buf, "\r\n")
 
 	return buf.Bytes(), nil
 }
 
 // httpResponseHeader returns the headers for an HTTP response
 // as a slice of bytes.
-func httpResponseHeader(resp *http.Response) (hdr []byte, err error) {
+func httpResponseHeader(resp *http.Response) []byte {
 	buf := new(bytes.Buffer)
 
 	// Status line
@@ -196,13 +194,13 @@ func httpResponseHeader(resp *http.Response) (hdr []byte, err error) {
 		proto = "HTTP/1.1"
 	}
 	fmt.Fprintf(buf, "%s %d %s\r\n", proto, resp.StatusCode, text)
-	resp.Header.WriteSubset(buf, map[string]bool{
+	_ = resp.Header.WriteSubset(buf, map[string]bool{
 		"Transfer-Encoding": true,
 		"Content-Length":    true,
 	})
-	io.WriteString(buf, "\r\n")
+	_, _ = io.WriteString(buf, "\r\n")
 
-	return buf.Bytes(), nil
+	return buf.Bytes()
 }
 
 // Return value if nonempty, def otherwise.

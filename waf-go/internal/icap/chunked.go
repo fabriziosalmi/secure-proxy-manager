@@ -69,7 +69,7 @@ func (cr *chunkedReader) Read(b []uint8) (n int, err error) {
 		b = b[0:cr.n]
 	}
 	n, cr.err = cr.r.Read(b)
-	cr.n -= uint64(n)
+	cr.n -= uint64(n) // #nosec G115 -- Read returns 0 to len(b), and len(b) is at most cr.n here
 	if cr.n == 0 && cr.err == nil {
 		// end of chunk (CRLF)
 		if _, cr.err = io.ReadFull(cr.r, cr.buf[:]); cr.err == nil {
@@ -89,9 +89,10 @@ func readLine(b *bufio.Reader) (p []byte, err error) {
 	if p, err = b.ReadSlice('\n'); err != nil {
 		// We always know when EOF is coming.
 		// If the caller asked for a line, there should be a line.
-		if err == io.EOF {
+		switch err {
+		case io.EOF:
 			err = io.ErrUnexpectedEOF
-		} else if err == bufio.ErrBufferFull {
+		case bufio.ErrBufferFull:
 			err = errLineTooLong
 		}
 		return nil, err

@@ -18,7 +18,7 @@ import (
 	"time"
 )
 
-// Objects implementing the Handler interface can be registered
+// Handler is implemented by objects that can be registered
 // to serve ICAP requests.
 //
 // ServeICAP should write reply headers and data to the ResponseWriter
@@ -47,8 +47,8 @@ type conn struct {
 }
 
 // Create new connection from rwc.
-func newConn(rwc net.Conn, handler Handler) (c *conn, err error) {
-	c = new(conn)
+func newConn(rwc net.Conn, handler Handler) *conn {
+	c := new(conn)
 	c.remoteAddr = rwc.RemoteAddr().String()
 	c.handler = handler
 	c.rwc = rwc
@@ -56,7 +56,7 @@ func newConn(rwc net.Conn, handler Handler) (c *conn, err error) {
 	bw := bufio.NewWriter(rwc)
 	c.buf = bufio.NewReadWriter(br, bw)
 
-	return c, nil
+	return c
 }
 
 // Read next request from connection.
@@ -75,14 +75,15 @@ func (c *conn) readRequest() (w *respWriter, err error) {
 	return w, nil
 }
 
-// Close the connection.
+// Close the connection. The peer may have gone already: an error here has
+// nobody left to act on it.
 func (c *conn) close() {
 	if c.buf != nil {
-		c.buf.Flush()
+		_ = c.buf.Flush()
 		c.buf = nil
 	}
 	if c.rwc != nil {
-		c.rwc.Close()
+		_ = c.rwc.Close()
 		c.rwc = nil
 	}
 }
@@ -94,7 +95,7 @@ func (c *conn) serve() {
 		if err == nil {
 			return
 		}
-		c.rwc.Close()
+		_ = c.rwc.Close()
 
 		var buf bytes.Buffer
 		fmt.Fprintf(&buf, "icap: panic serving %v: %v\n", c.remoteAddr, err)
@@ -105,7 +106,7 @@ func (c *conn) serve() {
 	w, err := c.readRequest()
 	if err != nil {
 		log.Println("error while reading request:", err)
-		c.rwc.Close()
+		_ = c.rwc.Close()
 		return
 	}
 
@@ -141,33 +142,37 @@ func (srv *Server) ListenAndServe() error {
 // Serve accepts incoming connections on the Listener l, creating a
 // new service thread for each.  The service threads read requests and
 // then call srv.Handler to reply to them.
+//
+// An error that can pass, such as too many open files, is retried after a pause:
+// the caller exits when Serve returns, so one of them would stop the WAF.
 func (srv *Server) Serve(l net.Listener) error {
-	defer l.Close()
+	defer func() { _ = l.Close() }()
 	handler := srv.Handler
 	if handler == nil {
 		handler = DefaultServeMux
 	}
 
+	var pause time.Duration
 	for {
 		rw, e := l.Accept()
 		if e != nil {
-			if errors.Is(e, net.ErrClosed) {
+			var temporary interface{ Temporary() bool }
+			if !errors.As(e, &temporary) || !temporary.Temporary() {
 				return e
 			}
-			log.Printf("icap: Accept error: %v", e)
-			return e
+			pause = min(max(2*pause, 5*time.Millisecond), time.Second)
+			log.Printf("icap: Accept error: %v; retrying in %v", e, pause)
+			time.Sleep(pause)
+			continue
 		}
+		pause = 0
 		if srv.ReadTimeout != 0 {
 			_ = rw.SetReadDeadline(time.Now().Add(srv.ReadTimeout))
 		}
 		if srv.WriteTimeout != 0 {
 			_ = rw.SetWriteDeadline(time.Now().Add(srv.WriteTimeout))
 		}
-		c, err := newConn(rw, handler)
-		if err != nil {
-			continue
-		}
-		go c.serve()
+		go newConn(rw, handler).serve()
 	}
 }
 

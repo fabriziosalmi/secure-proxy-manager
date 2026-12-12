@@ -8,7 +8,6 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -307,17 +306,6 @@ func (h *SecurityHandlers) TestNotification(w http.ResponseWriter, r *http.Reque
 }
 
 // ── notification dispatcher ───────────────────────────────────────────────────
-
-// titleCase replaces deprecated strings.Title — capitalises first letter of each word.
-func titleCase(s string) string {
-	words := strings.Fields(s)
-	for i, w := range words {
-		if len(w) > 0 {
-			words[i] = strings.ToUpper(w[:1]) + w[1:]
-		}
-	}
-	return strings.Join(words, " ")
-}
 
 // wafEventFrom reads a waf_block alert's details, as the WAF sends them
 // (notifyBlock in waf-go/main.go). An alert with no event ID is not stored:

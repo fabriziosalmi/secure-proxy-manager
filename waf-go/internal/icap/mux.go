@@ -15,7 +15,7 @@ import (
 // It matches the URL of each incoming request against a list of registered
 // patterns and calls the handler for the pattern that
 // most closely matches the URL.
-// 
+//
 // For more details, see the documentation for http.ServeMux
 type ServeMux struct {
 	m map[string]Handler
@@ -133,7 +133,7 @@ func NotFound(w ResponseWriter, r *Request) {
 }
 
 // NotFoundHandler returns a simple request handler
-// that replies to each request with a ``404 page not found'' reply.
+// that replies to each request with a “404 page not found” reply.
 func NotFoundHandler() Handler { return HandlerFunc(NotFound) }
 
 // Redirect to a fixed URL

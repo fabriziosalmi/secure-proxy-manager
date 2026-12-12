@@ -1402,8 +1402,8 @@ func (h *MgmtHandlers) CategoriesToggleHandler(w http.ResponseWriter, r *http.Re
 		return
 	}
 	eng.SetCategoryEnabled(req.Category, req.Enabled)
-	wafSrv.BumpISTag() // effective ruleset changed → new ISTag so Squid drops cached verdicts
-	eng.SafeCache().Invalidate()     // Clear cache since rules changed
+	wafSrv.BumpISTag()           // effective ruleset changed → new ISTag so Squid drops cached verdicts
+	eng.SafeCache().Invalidate() // Clear cache since rules changed
 	slog.Info("WAF category toggled", "category", req.Category, "enabled", req.Enabled)
 	w.Header().Set("Content-Type", "application/json")
 	fmt.Fprintf(w, `{"status":"ok","category":"%s","enabled":%v}`, req.Category, req.Enabled)
