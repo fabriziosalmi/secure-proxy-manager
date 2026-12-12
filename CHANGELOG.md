@@ -42,6 +42,13 @@ marked **BREAKING** and `X-API-Version` stays 1.
 - Both compose files pin grafana 13.4.0, which no longer carries CVE-2026-116591
   and CVE-2026-137181, and prometheus 3.17.0, which fixes CVE-2026-78661.
 - tailscale 1.106.5 fixes CVE-2026-107494, CVE-2026-124709 and CVE-2026-140044.
+- The five images take the fixed distribution packages their base images do not
+  carry yet, and the build fails below these versions: busybox 1.37.0-r32
+  (CVE-2026-140044) in the backend, WAF, DNS and web images; OpenSSL 3.5.10-r0
+  (CVE-2026-107494, CVE-2026-124709) in the backend, WAF and DNS images; libxml2
+  2.13.9-r5 (CVE-2026-11979, CVE-2026-86138 to 86140, CVE-2026-86142,
+  CVE-2026-86143) in the web image; glibc 2.43-2ubuntu2.8 (CVE-2026-136270) in
+  the proxy image.
 
 ### Performance
 

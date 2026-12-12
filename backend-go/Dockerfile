@@ -38,7 +38,12 @@ FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5
 # Where a package DOES carry security weight the version is asserted after
 # install instead: see proxy/Dockerfile, which fails the build if squid-openssl
 # is older than its CVE floor.
-RUN apk add --no-cache ca-certificates
+# Version floors for packages the published alpine:3.24.4 lags on, so the build
+# fails rather than ships if the fixed package is gone: busybox, busybox-binsh
+# and ssl_client (CVE-2026-140044, the base ships 1.37.0-r31) and libcrypto3 and
+# libssl3 (CVE-2026-107494 and CVE-2026-124709, the base ships 3.5.9-r0). Found
+# by the v3.45.1 release dry run.
+RUN apk add --no-cache ca-certificates 'busybox>=1.37.0-r32' 'busybox-binsh>=1.37.0-r32' 'ssl_client>=1.37.0-r32' 'libcrypto3>=3.5.10-r0' 'libssl3>=3.5.10-r0'
 
 COPY --from=builder /bin/server /server
 COPY --from=builder /bin/spm /usr/local/bin/spm

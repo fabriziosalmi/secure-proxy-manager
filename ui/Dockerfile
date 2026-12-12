@@ -35,10 +35,12 @@ FROM nginx:1.31.10-alpine@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667
 # curl/libcurl (CVE-2026-92392, the base ships 8.22.0-r0, Alpine 3.24 has
 # 8.23.0-r0 since 2026-10-26) and libxslt (CVE-2026-87636 and CVE-2026-9947,
 # the base ships 1.1.43-r3, Alpine 3.24 has 1.1.43-r4; found by the v3.30.0
-# release scan) and libxml2 (CVE-2026-86144, the base ships 2.13.9-r2, Alpine
-# 3.24 has 2.13.9-r3 on x86_64 and aarch64; found by the v3.44.0 release dry
-# run).
-RUN apk add --no-cache openssl 'libexpat>=2.10.0-r0' 'brotli-libs>=1.2.1-r0' 'curl>=8.23.0-r0' 'libcurl>=8.23.0-r0' 'libxslt>=1.1.43-r4' 'libxml2>=2.13.9-r3' && rm /etc/nginx/conf.d/default.conf
+# release scan) and libxml2 (CVE-2026-11979, CVE-2026-86138 to 86140,
+# CVE-2026-86142 and CVE-2026-86143, fixed in 2.13.9-r5 and r4; r3 was the floor
+# for CVE-2026-86144) and busybox, busybox-binsh and ssl_client (CVE-2026-140044,
+# the base ships 1.37.0-r31, Alpine 3.24 has 1.37.0-r32); the last two found by
+# the v3.45.1 release dry run.
+RUN apk add --no-cache openssl 'libexpat>=2.10.0-r0' 'brotli-libs>=1.2.1-r0' 'curl>=8.23.0-r0' 'libcurl>=8.23.0-r0' 'libxslt>=1.1.43-r4' 'libxml2>=2.13.9-r5' 'busybox>=1.37.0-r32' 'busybox-binsh>=1.37.0-r32' 'ssl_client>=1.37.0-r32' && rm /etc/nginx/conf.d/default.conf
 
 COPY --from=frontend-builder /frontend/dist /usr/share/nginx/html
 COPY ./ui/nginx.conf.template            /etc/nginx/templates/default.conf.template

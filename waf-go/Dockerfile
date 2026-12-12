@@ -16,7 +16,12 @@ RUN CGO_ENABLED=0 GOOS=linux go build -trimpath \
 
 # Pin: alpine 3.21.3 (2025-03)
 FROM alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
-RUN apk --no-cache add ca-certificates tzdata \
+# Version floors for packages the published alpine:3.24.4 lags on, so the build
+# fails rather than ships if the fixed package is gone: busybox, busybox-binsh
+# and ssl_client (CVE-2026-140044, the base ships 1.37.0-r31) and libcrypto3 and
+# libssl3 (CVE-2026-107494 and CVE-2026-124709, the base ships 3.5.9-r0). Found
+# by the v3.45.1 release dry run.
+RUN apk --no-cache add ca-certificates tzdata 'busybox>=1.37.0-r32' 'busybox-binsh>=1.37.0-r32' 'ssl_client>=1.37.0-r32' 'libcrypto3>=3.5.10-r0' 'libssl3>=3.5.10-r0' \
     && addgroup -g 1000 waf && adduser -u 1000 -G waf -s /bin/sh -D waf
 
 WORKDIR /app

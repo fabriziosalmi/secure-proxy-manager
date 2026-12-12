@@ -36,6 +36,10 @@ ARG APT_REFRESH=2026-11-05
 # HIGH); the security pocket has 3.2.1ubuntu0.1. Installed explicitly, with a
 # floor, so the build fails rather than ships if the base or the mirror lags.
 ARG APT_MIN_VERSION=3.2.1ubuntu0.1
+# libc6, libc-bin and libc-gconv-modules-extra: the base ships 2.43-2ubuntu2.4
+# (CVE-2026-136270, HIGH); the security pocket has 2.43-2ubuntu2.8. Found by the
+# v3.45.1 release dry run.
+ARG LIBC_MIN_VERSION=2.43-2ubuntu2.8
 
 RUN . /etc/os-release && if [ "$VERSION_ID" != "$SQUID_FLOOR_FOR" ]; then \
       echo "FATAL: SQUID_MIN_VERSION was written for Ubuntu $SQUID_FLOOR_FOR but this image is $VERSION_ID - update the floor for the new release before building"; \
@@ -50,6 +54,9 @@ RUN echo "Acquire::http::Pipeline-Depth 0;" > /etc/apt/apt.conf.d/99fixbadproxy 
     apt-get install -y --fix-missing \
     apt \
     libapt-pkg7.0 \
+    libc6 \
+    libc-bin \
+    libc-gconv-modules-extra \
     squid-openssl \
     squid-common \
     iproute2 \
@@ -70,6 +77,14 @@ RUN echo "Acquire::http::Pipeline-Depth 0;" > /etc/apt/apt.conf.d/99fixbadproxy 
          echo "$pkg installed: $v (require >= $APT_MIN_VERSION)"; \
          if ! dpkg --compare-versions "$v" ge "$APT_MIN_VERSION"; then \
            echo "FATAL: $pkg $v is older than $APT_MIN_VERSION (CVE-2026-109518)"; \
+           exit 1; \
+         fi; \
+       done \
+    && for pkg in libc6 libc-bin libc-gconv-modules-extra; do \
+         v="$(dpkg-query -W -f='${Version}' "$pkg")"; \
+         echo "$pkg installed: $v (require >= $LIBC_MIN_VERSION)"; \
+         if ! dpkg --compare-versions "$v" ge "$LIBC_MIN_VERSION"; then \
+           echo "FATAL: $pkg $v is older than $LIBC_MIN_VERSION (CVE-2026-136270)"; \
            exit 1; \
          fi; \
        done \
