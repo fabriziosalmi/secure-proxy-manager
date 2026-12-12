@@ -6,9 +6,7 @@ package icap
 
 import (
 	"net/http"
-	"net/url"
 	"path"
-	"strings"
 )
 
 // ServeMux is an ICAP request multiplexer.
@@ -101,13 +99,6 @@ func (mux *ServeMux) Handle(pattern string, handler Handler) {
 	}
 
 	mux.m[pattern] = handler
-
-	// Helpful behavior:
-	// If pattern is /tree/, insert permanent redirect for /tree.
-	n := len(pattern)
-	if n > 0 && pattern[n-1] == '/' {
-		mux.m[pattern[0:n-1]] = RedirectHandler(pattern, http.StatusMovedPermanently)
-	}
 }
 
 // HandleFunc registers the handler function for the given pattern.
@@ -135,59 +126,3 @@ func NotFound(w ResponseWriter, r *Request) {
 // NotFoundHandler returns a simple request handler
 // that replies to each request with a “404 page not found” reply.
 func NotFoundHandler() Handler { return HandlerFunc(NotFound) }
-
-// Redirect to a fixed URL
-type redirectHandler struct {
-	url  string
-	code int
-}
-
-func (rh *redirectHandler) ServeICAP(w ResponseWriter, r *Request) {
-	Redirect(w, r, rh.url, rh.code)
-}
-
-// RedirectHandler returns a request handler that redirects
-// each request it receives to the given url using the given
-// status code.
-func RedirectHandler(url_ string, code int) Handler {
-	return &redirectHandler{url_, code}
-}
-
-// Redirect replies to the request with a redirect to url,
-// which may be a path relative to the request path.
-func Redirect(w ResponseWriter, r *Request, url_ string, code int) {
-	if u, err := url.Parse(url_); err == nil {
-		// If url was relative, make absolute by
-		// combining with request path.
-		// The browser would probably do this for us,
-		// but doing it ourselves is more reliable.
-		oldpath := r.URL.Path
-		if oldpath == "" { // should not happen, but avoid a crash if it does
-			oldpath = "/"
-		}
-		if u.Scheme == "" {
-			// no leading icap://server
-			if url_ == "" || url_[0] != '/' {
-				// make relative path absolute
-				olddir, _ := path.Split(oldpath)
-				url_ = olddir + url_
-			}
-
-			var query string
-			if i := strings.Index(url_, "?"); i != -1 {
-				url_, query = url_[:i], url_[i:]
-			}
-
-			// clean up but preserve trailing slash
-			trailing := url_[len(url_)-1] == '/'
-			url_ = path.Clean(url_)
-			if trailing && url_[len(url_)-1] != '/' {
-				url_ += "/"
-			}
-			url_ += query
-		}
-	}
-
-	w.Header().Set("Location", url_)
-	w.WriteHeader(code, nil, false)
-}
