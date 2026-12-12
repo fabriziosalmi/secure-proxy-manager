@@ -19,8 +19,9 @@ for at least one minor release before disappearing.
 
 - The backend and the WAF are built with Go 1.27.5 and golang.org/x/net 0.64.0,
   which fix GO-2026-7037 to 7039, GO-2026-7049, GO-2026-7051 and GO-2026-7052.
-- Both compose files pin grafana 13.3.3, whose datasource plugins no longer carry
-  CVE-2026-116591.
+- Both compose files pin grafana 13.4.0, which no longer carries CVE-2026-116591
+  and CVE-2026-137181, and prometheus 3.17.0, which fixes CVE-2026-78661.
+- tailscale 1.106.5 fixes CVE-2026-107494, CVE-2026-124709 and CVE-2026-140044.
 
 ## [3.45.0] - 2026-11-26
 

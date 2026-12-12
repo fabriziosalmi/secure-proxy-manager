@@ -343,7 +343,7 @@ services:
       - NET_ADMIN
 
   tailscale:
-    image: tailscale/tailscale:v1.106.4@sha256:f35eb2bb8142b452a8f3bd04b163406200c3a28cb11437b539efdec9bad23a9c
+    image: tailscale/tailscale:v1.106.5@sha256:9119cc18a8d35d208f30dab95072c4311516c05f2419bc58b6f380008d10b387
     hostname: ${TAILSCALE_HOSTNAME:-secure-proxy}
     environment:
       - TS_AUTHKEY=${TS_AUTHKEY:-}
@@ -363,7 +363,7 @@ services:
 
   # Observability stack (opt-in)
   prometheus:
-    image: prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06
+    image: prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
     container_name: secure-proxy-manager-prometheus
     volumes:
       - ./infra/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
@@ -385,7 +385,7 @@ services:
       - observability
 
   grafana:
-    image: grafana/grafana:13.3.3@sha256:0446304a3080a17bd1a795e37471547791d04ca3a72f40279013202e04a61e64
+    image: grafana/grafana:13.4.0@sha256:0dcf4655bb133fe9f477dadc16c89b28d3da234b4598221ea693c391ac0d68b2
     container_name: secure-proxy-manager-grafana
     # Grafana refuses to start without an explicit admin password. This file is
     # what install.sh deploys, and it defaulted GF_SECURITY_ADMIN_PASSWORD to
