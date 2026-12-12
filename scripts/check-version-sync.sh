@@ -10,6 +10,7 @@
 #   - ui/package.json                         (version)
 #   - ui/package-lock.json                    (top-level version)
 #   - CHANGELOG.md                            (latest ## [x.y.z] heading)
+#   - CITATION.cff                            (version and date-released)
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
@@ -45,4 +46,7 @@ if [ "$rc" -ne 0 ]; then
   echo "Version drift detected — bump version.go, ui/package.json, ui/package-lock.json, the CHANGELOG heading and the image tags in deploy/docker-compose.prod.yml together." >&2
   exit 1
 fi
+# CITATION.cff, which GitHub's "Cite this repository" reads, names this version
+# and the day of its CHANGELOG section.
+python3 scripts/sync_citation.py --check
 echo "OK: all version declarations agree on $go_v"
