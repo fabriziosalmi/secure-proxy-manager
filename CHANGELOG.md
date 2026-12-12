@@ -15,7 +15,7 @@ for at least one minor release before disappearing.
 
 ## [Unreleased]
 
-## [3.45.1] - 2026-12-08
+## [3.45.1] - 2026-12-12
 
 Hardens the proxy container capabilities, reduces memory pressure during
 blacklist feed imports, internalizes the unmaintained ICAP server library, and
@@ -34,8 +34,13 @@ marked **BREAKING** and `X-API-Version` stays 1.
   `DAC_OVERRIDE`, `SETUID`, `SETGID`, `KILL`, `NET_BIND_SERVICE`).
 - **Unmaintained `github.com/go-icap/icap` dependency removed from `waf-go`.**
   The ICAP server implementation is now maintained in `waf-go/internal/icap`
-  (preserving its BSD-3-Clause license) and updated to remove deprecated
-  `io/ioutil` and `net.Error.Temporary()` calls.
+  (preserving its BSD-3-Clause license) without its deprecated `io/ioutil`
+  calls. A temporary accept error, such as too many open files, is retried
+  after a pause that grows to one second; the library retried it at once.
+- The backend and the WAF are built with Go 1.27.5 and golang.org/x/net 0.64.0,
+  which fix GO-2026-7037 to 7039, GO-2026-7049, GO-2026-7051 and GO-2026-7052.
+- Both compose files pin grafana 13.3.3, whose datasource plugins no longer carry
+  CVE-2026-116591.
 
 ### Performance
 

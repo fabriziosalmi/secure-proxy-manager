@@ -7,7 +7,7 @@ require (
 	github.com/corazawaf/coraza-wasilibs v0.3.0
 	github.com/corazawaf/coraza/v3 v3.8.1
 	github.com/wasilibs/go-re2 v1.13.0
-	golang.org/x/net v0.63.0
+	golang.org/x/net v0.64.0
 	golang.org/x/text v0.44.0
 	rsc.io/binaryregexp v0.2.0
 )
