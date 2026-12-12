@@ -94,6 +94,10 @@ docs(api): the WebSocket page documents the spm.v1 subprotocol
 chore(release): v3.14.3
 ```
 
+A release commit also runs `python3 scripts/sync_citation.py`, which moves
+`CITATION.cff` to the new version and its day. `scripts/check-version-sync.sh`
+fails when it was not run.
+
 ## Reproducing the CI gates locally
 
 Each of these runs in a required check. Running them before opening a pull
