@@ -15,6 +15,13 @@ for at least one minor release before disappearing.
 
 ## [Unreleased]
 
+### Security
+
+- The backend and the WAF are built with Go 1.27.5 and golang.org/x/net 0.64.0,
+  which fix GO-2026-7037 to 7039, GO-2026-7049, GO-2026-7051 and GO-2026-7052.
+- Both compose files pin grafana 13.3.3, whose datasource plugins no longer carry
+  CVE-2026-116591.
+
 ## [3.45.0] - 2026-11-26
 
 The access log shows how long each request took. No change is marked
