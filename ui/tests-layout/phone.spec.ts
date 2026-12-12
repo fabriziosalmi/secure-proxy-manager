@@ -14,9 +14,10 @@ test('the Blacklists tabs stay on one line', async ({ page }, info) => {
   await page.goto('/blacklists');
   const tabs = page.getByRole('tab');
   await expect(tabs).toHaveCount(4);
-  const tops = new Set<number>();
-  for (const t of await tabs.all()) tops.add(Math.round((await t.boundingBox())!.y));
-  expect([...tops], 'the tabs sit on more than one line').toHaveLength(1);
+  // All of them in one call: the page slides up as it opens, and tabs read one
+  // after the other were a pixel apart while they were level.
+  const tops = await tabs.evaluateAll((els) => [...new Set(els.map((el) => Math.round(el.getBoundingClientRect().top)))]);
+  expect(tops, 'the tabs sit on more than one line').toHaveLength(1);
   // The selected tab is in view; the others scroll within the tab list.
   const selected = page.getByRole('tab', { selected: true });
   const box = (await selected.boundingBox())!;
