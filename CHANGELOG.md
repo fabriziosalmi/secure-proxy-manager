@@ -15,6 +15,17 @@ for at least one minor release before disappearing.
 
 ## [Unreleased]
 
+### Fixed
+
+- A response of 64 KiB or more that the WAF does not read (a binary, compressed
+  text, a page from a LAN host) reaches the client whole. The WAF started its
+  reply while Squid had sent only the ICAP preview, and asked for the rest of
+  the body inside that reply; Squid dropped the ICAP connection and the client
+  got the preview, logged as a 200 (1024 bytes of a 481,532-byte
+  `Packages.gz`, measured). Package managers going through the proxy failed on
+  any such file. Uploads of that size to a LAN host, and over-budget uploads
+  passed with `WAF_FAIL_OPEN=1`, were cut the same way.
+
 ## [3.45.1] - 2026-12-12
 
 Hardens the proxy container capabilities, reduces memory pressure during
