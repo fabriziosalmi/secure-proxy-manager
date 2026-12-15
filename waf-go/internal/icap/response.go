@@ -208,8 +208,9 @@ func httpRequestHeader(req *http.Request) (hdr []byte, err error) {
 func httpResponseHeader(resp *http.Response) []byte {
 	buf := new(bytes.Buffer)
 
-	// Status line
-	text := resp.Status
+	// Status line. Status is "403 Forbidden" in net/http: the code goes once,
+	// where it was written twice ("HTTP/1.1 403 403 Forbidden").
+	text := strings.TrimPrefix(resp.Status, strconv.Itoa(resp.StatusCode)+" ")
 	if text == "" {
 		text = http.StatusText(resp.StatusCode)
 		if text == "" {

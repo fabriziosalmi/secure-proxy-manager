@@ -341,7 +341,15 @@ echo "── service token (INTERNAL_ALERT_TOKEN unset in this .env) ──"
 wc=$(curl -s -m 10 -u "$AUTH" -o /dev/null -w '%{http_code}' "$API/api/waf/categories")
 [ "$wc" = "200" ] && ok "backend reaches the WAF management API with the generated token (200)" \
                    || bad "backend reaches the WAF management API with the generated token (got $wc)"
-curl -s -m 20 -x "$PROXY" -o /dev/null "http://example.com/?q=1%27%20UNION%20SELECT%20password%20FROM%20users--" || true
+blocked=$(curl -s -m 20 -x "$PROXY" -w '\n%{http_code}' "http://example.com/?q=1%27%20UNION%20SELECT%20password%20FROM%20users--" || true)
+bcode=$(printf '%s' "$blocked" | tail -n 1)
+# The WAF wrote only the header of its block page: the client got a 403 with
+# nothing in it.
+if [ "$bcode" = 403 ] && printf '%s' "$blocked" | grep -q 'Request blocked by WAF'; then
+  ok "a request the WAF blocks gets the block page (403)"
+else
+  bad "a request the WAF blocks got ${bcode} and $(printf '%s' "$blocked" | sed '$d' | wc -c | tr -d ' ') bytes, want 403 and the block page"
+fi
 sleep 3
 if docker compose logs waf 2>&1 | grep -q 'no backend alert credential'; then
   bad "the WAF has a credential for its alerts (it logged: no backend alert credential)"

@@ -15,6 +15,15 @@ for at least one minor release before disappearing.
 
 ## [Unreleased]
 
+### Fixed
+
+- A request the WAF blocks gets the block page, and one it refuses while its
+  inspection budget is spent gets the 503 page. The WAF sent only their
+  header, so the client got a 403 or a 503 with an empty body. Both now carry
+  the page with its `Content-Length`. The status line the WAF hands back no
+  longer repeats its code (`HTTP/1.1 403 403 Forbidden`); clients saw Squid's
+  own status line, so only the ICAP leg read it.
+
 ## [3.45.3] - 2026-12-16
 
 A security fix release. A response the origin cuts short no longer reaches

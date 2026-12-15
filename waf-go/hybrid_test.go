@@ -3,7 +3,6 @@ package main
 import (
 	"bufio"
 	"errors"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -64,8 +63,8 @@ func TestHybridBlocksWhatOnlyCRSCatches(t *testing.T) {
 	if !ok || resp.StatusCode != http.StatusForbidden {
 		t.Fatalf("hybrid: ICAP %d, want a 403 block page", w.code)
 	}
-	page, _ := io.ReadAll(resp.Body)
-	if !strings.Contains(string(page), "Category: <b>CRS_PHP</b>") {
+	page := w.body.String()
+	if !strings.Contains(page, "Category: <b>CRS_PHP</b>") {
 		t.Errorf("block page does not name the CRS family: %s", page)
 	}
 	v := runReqmod(t, httptest.NewRequest("GET", u, nil), "198.51.100.232")
