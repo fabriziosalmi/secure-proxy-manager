@@ -15,6 +15,19 @@ for at least one minor release before disappearing.
 
 ## [Unreleased]
 
+## [3.45.3] - 2026-12-16
+
+A security fix release. A response the origin cuts short no longer reaches
+the client as a whole one, and Squid no longer caches it for every later
+client
+([GHSA-473m-4954-2qpv](https://github.com/fabriziosalmi/secure-proxy-manager/security/advisories/GHSA-473m-4954-2qpv)).
+Only the WAF changes behaviour; the other images change only their version.
+Nothing is **BREAKING** and `X-API-Version` stays 1.
+
+Until you can upgrade, `cache deny all` in `config/custom_squid_extra.conf`,
+followed by a restart of the proxy container, stops Squid from serving a
+truncated copy to other clients.
+
 ### Fixed
 
 - A response or upload cut short on its way (the origin dropped the

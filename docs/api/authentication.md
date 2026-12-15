@@ -267,7 +267,7 @@ GET /api/health
 ```
 
 ```json
-{ "status": "healthy", "version": "3.45.2", "commit": "...", "runtime": "go" }
+{ "status": "healthy", "version": "3.45.3", "commit": "...", "runtime": "go" }
 ```
 
 `GET /health` and `GET /livez` answer `{"status": "healthy"}` without touching
