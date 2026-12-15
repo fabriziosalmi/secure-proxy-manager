@@ -15,6 +15,12 @@ for at least one minor release before disappearing.
 
 ## [Unreleased]
 
+## [3.45.2] - 2026-12-15
+
+Fixes responses and uploads of 64 KiB or more that the WAF passes through
+without reading: they reached the client cut to the ICAP preview. No change is
+marked **BREAKING** and `X-API-Version` stays 1.
+
 ### Fixed
 
 - A response of 64 KiB or more that the WAF does not read (a binary, compressed
