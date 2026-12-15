@@ -171,6 +171,45 @@ rm -rf "$blob_dir"
 [ "$blob_got" = "$blob_want" ] && ok "a 470 KB binary comes through the proxy and the WAF whole" \
   || bad "a 470 KB binary came through the proxy cut or changed (sha256 $blob_got, want $blob_want)"
 
+# A body the origin cuts short reaches the client as cut, and Squid does not
+# keep it. The WAF ended its reply cleanly and without Content-Length, so the
+# client got 150,000 of 300,000 bytes with no error, and Squid cached the part
+# and served it as the whole file to the next client.
+cut_dir=$(mktemp -d)
+cat > "$cut_dir/origin.py" <<'PY'
+import http.server, os, socket, sys
+BODY = os.urandom(300000)
+class H(http.server.BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    def do_GET(self):
+        self.send_response(200)
+        self.send_header("Content-Type", "application/octet-stream")
+        self.send_header("Content-Length", str(len(BODY)))
+        self.send_header("Cache-Control", "public, max-age=600")
+        self.send_header("Last-Modified", "Mon, 14 Dec 2026 10:00:00 GMT")
+        self.end_headers()
+        self.wfile.write(BODY[:150000])
+        self.wfile.flush()
+        self.connection.shutdown(socket.SHUT_RDWR)
+        self.close_connection = True
+    def log_message(self, *a):
+        pass
+http.server.ThreadingHTTPServer((sys.argv[1], 18081), H).serve_forever()
+PY
+python3 "$cut_dir/origin.py" "$blob_ip" >/dev/null 2>&1 &
+cut_srv=$!
+sleep 1
+cut_url="http://${blob_ip}:18081/cut-${RANDOM}.bin"
+curl -s -m 30 -x "$PROXY" -o /dev/null "$cut_url"; cut_rc1=$?
+sleep 1
+cut_got2=$(curl -s -m 30 -x "$PROXY" -o /dev/null -w '%{size_download}' "$cut_url"); cut_rc2=$?
+kill "$cut_srv" 2>/dev/null || true
+rm -rf "$cut_dir"
+[ "$cut_rc1" != 0 ] && ok "a body the origin cuts short reaches the client as cut (curl exit $cut_rc1)" \
+  || bad "a body the origin cut short reached the client as a whole one (curl exit 0)"
+[ "$cut_rc2" != 0 ] && ok "Squid does not serve the cut body again as a whole one (curl exit $cut_rc2)" \
+  || bad "Squid served the cut body again as a whole one ($cut_got2 bytes, curl exit 0)"
+
 # Client groups, end to end: a pasted list set to groups only leaves the
 # global lists and the DNS sinkhole; a group whose member is this client gets
 # its rules in Squid (backend export, verified sync, regeneration) and blocks

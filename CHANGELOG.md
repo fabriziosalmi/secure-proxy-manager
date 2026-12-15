@@ -15,6 +15,19 @@ for at least one minor release before disappearing.
 
 ## [Unreleased]
 
+### Fixed
+
+- A response or upload cut short on its way (the origin dropped the
+  connection partway through) no longer reaches Squid as a whole one. The WAF
+  ended its reply cleanly and without `Content-Length`, so Squid cached the
+  part and served it to every later client as a complete file (an index cut
+  at 272,000 of 363,112 bytes, served as `TCP_MEM_HIT`). The pass-through now
+  keeps the message's `Content-Length` and ends its reply without the last
+  chunk when the body stops short of it (Squid ends a body cut at the origin
+  with an early last chunk) or the connection ends inside a chunk; the client
+  gets an error and Squid keeps no copy. The WAF logs `body cut short, reply
+  ended as broken`.
+
 ## [3.45.2] - 2026-12-15
 
 Fixes responses and uploads of 64 KiB or more that the WAF passes through

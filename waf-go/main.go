@@ -845,11 +845,12 @@ func passThrough(w icap.ResponseWriter, req *icap.Request) {
 	}
 	var msg interface{}
 	var body io.Reader
+	var hdr http.Header
 	switch {
 	case req.Method == "RESPMOD" && req.Response != nil:
-		msg, body = req.Response, req.Response.Body
+		msg, body, hdr = req.Response, req.Response.Body, req.Response.Header
 	case req.Request != nil:
-		msg, body = req.Request, req.Request.Body
+		msg, body, hdr = req.Request, req.Request.Body, req.Request.Header
 	default:
 		w.WriteHeader(204, nil, false)
 		return
@@ -860,15 +861,39 @@ func passThrough(w icap.ResponseWriter, req *icap.Request) {
 	if hasBody {
 		if err := req.ContinueBody(); err != nil {
 			slog.Warn("ICAP pass-through: asking for the rest of the body failed", "method", req.Method, "error", err.Error())
+			icap.Abort(w)
 			return
 		}
 	}
 	w.WriteHeader(200, msg, hasBody)
-	if hasBody {
-		if _, err := io.Copy(w, body); err != nil {
-			slog.Warn("ICAP pass-through: body copy failed", "method", req.Method, "error", err.Error())
-		}
+	if !hasBody {
+		return
 	}
+	// A body cut short (the origin dropped the connection, so Squid stopped
+	// sending it) must not end like a whole one: ended cleanly, Squid cached
+	// the part as the whole file and served it to every client after.
+	n, err := io.Copy(w, body)
+	if want, ok := declaredLength(hdr); err == nil && ok && n != want {
+		err = fmt.Errorf("body ended after %d of %d bytes", n, want)
+	}
+	if err != nil {
+		slog.Warn("ICAP pass-through: body cut short, reply ended as broken", "method", req.Method, "bytes", n, "error", err.Error())
+		icap.Abort(w)
+	}
+}
+
+// declaredLength is the message's Content-Length, which the pass-through
+// forwards with it.
+func declaredLength(h http.Header) (int64, bool) {
+	v := h.Get("Content-Length")
+	if v == "" {
+		return 0, false
+	}
+	n, err := strconv.ParseInt(strings.TrimSpace(v), 10, 64)
+	if err != nil || n < 0 {
+		return 0, false
+	}
+	return n, true
 }
 
 // sendBlockResponse encapsulates a 403 in the ICAP reply. When eventID is

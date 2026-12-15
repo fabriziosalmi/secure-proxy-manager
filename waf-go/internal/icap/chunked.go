@@ -78,6 +78,12 @@ func (cr *chunkedReader) Read(b []uint8) (n int, err error) {
 			}
 		}
 	}
+	// Only the 0-length chunk ends the body. A connection that ends inside a
+	// chunk or before its CRLF cut the body short: read as io.EOF, a body cut
+	// short passed for a whole one.
+	if cr.err == io.EOF {
+		cr.err = io.ErrUnexpectedEOF
+	}
 	return n, cr.err
 }
 

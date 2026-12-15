@@ -43,6 +43,27 @@ type respWriter struct {
 	header      http.Header    // the ICAP header to write for the response
 	wroteHeader bool           // true if the headers have already been written
 	cw          io.WriteCloser // the chunked writer used to write the body
+	aborted     bool           // the reply ends without its last chunk
+}
+
+// Aborter is a ResponseWriter that can end a reply as broken.
+type Aborter interface {
+	// Abort ends the reply where it stands: the body gets no last chunk and
+	// the connection closes, so the ICAP client sees the reply break and does
+	// not take a body cut short for a whole one. Nothing more is written.
+	Abort()
+}
+
+// Abort ends a reply whose body cannot be sent whole. Writers that cannot
+// abort are left as they are.
+func Abort(w ResponseWriter) {
+	if a, ok := w.(Aborter); ok {
+		a.Abort()
+	}
+}
+
+func (w *respWriter) Abort() {
+	w.aborted = true
 }
 
 func (w *respWriter) Header() http.Header {
@@ -134,6 +155,12 @@ func (w *respWriter) WriteHeader(code int, httpMessage interface{}, hasBody bool
 }
 
 func (w *respWriter) finishRequest() {
+	if w.aborted {
+		// What was written goes out; the last chunk does not.
+		w.cw = nil
+		_ = w.conn.buf.Flush()
+		return
+	}
 	if !w.wroteHeader {
 		w.WriteHeader(http.StatusOK, nil, false)
 	}
@@ -167,10 +194,10 @@ func httpRequestHeader(req *http.Request) (hdr []byte, err error) {
 	uri := req.URL.String()
 
 	fmt.Fprintf(buf, "%s %s %s\r\n", valueOrDefault(req.Method, "GET"), uri, valueOrDefault(req.Proto, "HTTP/1.1"))
-	_ = req.Header.WriteSubset(buf, map[string]bool{
-		"Transfer-Encoding": true,
-		"Content-Length":    true,
-	})
+	// Transfer-Encoding goes: ICAP chunks the body itself. Content-Length
+	// stays when the message has one: without it a body cut short ends like
+	// a whole one, and Squid cached it and its client kept it.
+	_ = req.Header.WriteSubset(buf, map[string]bool{"Transfer-Encoding": true})
 	_, _ = io.WriteString(buf, "\r\n")
 
 	return buf.Bytes(), nil
@@ -194,10 +221,10 @@ func httpResponseHeader(resp *http.Response) []byte {
 		proto = "HTTP/1.1"
 	}
 	fmt.Fprintf(buf, "%s %d %s\r\n", proto, resp.StatusCode, text)
-	_ = resp.Header.WriteSubset(buf, map[string]bool{
-		"Transfer-Encoding": true,
-		"Content-Length":    true,
-	})
+	// Transfer-Encoding goes: ICAP chunks the body itself. Content-Length
+	// stays when the message has one: without it a body cut short ends like
+	// a whole one, and Squid cached it and its client kept it.
+	_ = resp.Header.WriteSubset(buf, map[string]bool{"Transfer-Encoding": true})
 	_, _ = io.WriteString(buf, "\r\n")
 
 	return buf.Bytes()
