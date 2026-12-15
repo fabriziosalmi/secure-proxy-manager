@@ -36,6 +36,10 @@ type Request struct {
 	RemoteAddr string               // the address of the computer sending the request
 	Preview    []byte               // the body data for an ICAP preview
 
+	// cont reads the body after the preview; nil when there was no preview
+	// or the preview held the whole body.
+	cont *continueReader
+
 	// The HTTP messages.
 	Request  *http.Request
 	Response *http.Response
@@ -156,7 +160,8 @@ func ReadRequest(b *bufio.ReadWriter) (req *Request, err error) {
 			}
 			var r io.Reader = bytes.NewBuffer(req.Preview)
 			if moreBody {
-				r = io.MultiReader(r, &continueReader{buf: b})
+				req.cont = &continueReader{buf: b}
+				r = io.MultiReader(r, req.cont)
 			}
 			bodyReader = io.NopCloser(r)
 		} else {
@@ -218,17 +223,37 @@ type continueReader struct {
 }
 
 func (c *continueReader) Read(p []byte) (n int, err error) {
-	if c.cr == nil {
-		_, err := c.buf.WriteString("ICAP/1.0 100 Continue\r\n\r\n")
-		if err != nil {
-			return 0, err
-		}
-		err = c.buf.Flush()
-		if err != nil {
-			return 0, err
-		}
-		c.cr = newChunkedReader(c.buf)
+	if err := c.start(); err != nil {
+		return 0, err
 	}
-
 	return c.cr.Read(p)
+}
+
+// start sends the "100 Continue" once.
+func (c *continueReader) start() error {
+	if c.cr != nil {
+		return nil
+	}
+	if _, err := c.buf.WriteString("ICAP/1.0 100 Continue\r\n\r\n"); err != nil {
+		return err
+	}
+	if err := c.buf.Flush(); err != nil {
+		return err
+	}
+	c.cr = newChunkedReader(c.buf)
+	return nil
+}
+
+// ContinueBody asks the client for the rest of a previewed body now. A reply
+// that carries the body must call it before WriteHeader: once a final
+// response has started, the client sends no more of the body (RFC 3507,
+// 4.5), and the "100 Continue" that a later Read of the body would send lands
+// inside the reply. Squid then drops the connection and its client keeps
+// only the preview. It does nothing without a preview or when the preview
+// held the whole body.
+func (r *Request) ContinueBody() error {
+	if r.cont == nil {
+		return nil
+	}
+	return r.cont.start()
 }

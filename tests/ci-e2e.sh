@@ -153,6 +153,24 @@ hc=$(curl -s -m 20 -x "$PROXY" -o /dev/null -w '%{http_code}' http://example.com
 sc=$(curl -s -m 20 -x "$PROXY" -o /dev/null -w '%{http_code}' https://example.com/)
 [ "$sc" = 200 ] && ok "proxy HTTPS egress (200)" || bad "proxy HTTPS egress (got $sc)"
 
+# A binary of 64 KiB or more passes through Squid and the WAF whole. Squid sends
+# the ICAP server a preview of the body; the pass-through used to start its
+# reply before asking for the rest, and the client got the 1024-byte preview,
+# logged as a 200. The file is served from this host so the check needs no
+# outside site.
+blob_dir=$(mktemp -d)
+head -c 481532 /dev/urandom > "$blob_dir/blob.bin"
+blob_want=$(sha256sum "$blob_dir/blob.bin" | cut -d' ' -f1)
+blob_ip=$(hostname -I | awk '{print $1}')
+python3 -m http.server 18080 --bind "$blob_ip" --directory "$blob_dir" >/dev/null 2>&1 &
+blob_srv=$!
+sleep 1
+blob_got=$(curl -s -m 60 -x "$PROXY" "http://${blob_ip}:18080/blob.bin" | sha256sum | cut -d' ' -f1)
+kill "$blob_srv" 2>/dev/null || true
+rm -rf "$blob_dir"
+[ "$blob_got" = "$blob_want" ] && ok "a 470 KB binary comes through the proxy and the WAF whole" \
+  || bad "a 470 KB binary came through the proxy cut or changed (sha256 $blob_got, want $blob_want)"
+
 # Client groups, end to end: a pasted list set to groups only leaves the
 # global lists and the DNS sinkhole; a group whose member is this client gets
 # its rules in Squid (backend export, verified sync, regeneration) and blocks

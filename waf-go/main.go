@@ -855,6 +855,14 @@ func passThrough(w icap.ResponseWriter, req *icap.Request) {
 		return
 	}
 	hasBody := body != nil && body != http.NoBody
+	// A body Squid previewed is not all here yet: ask for the rest before the
+	// 200 starts, or the client gets the preview and nothing more.
+	if hasBody {
+		if err := req.ContinueBody(); err != nil {
+			slog.Warn("ICAP pass-through: asking for the rest of the body failed", "method", req.Method, "error", err.Error())
+			return
+		}
+	}
 	w.WriteHeader(200, msg, hasBody)
 	if hasBody {
 		if _, err := io.Copy(w, body); err != nil {
