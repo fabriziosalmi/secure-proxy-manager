@@ -10,7 +10,7 @@ authors:
 repository-code: "https://github.com/fabriziosalmi/secure-proxy-manager"
 url: "https://github.com/fabriziosalmi/secure-proxy-manager"
 license: "MIT"
-version: "3.45.3"
+version: "3.45.4"
 date-released: "2026-12-16"
 keywords:
   - "proxy"
