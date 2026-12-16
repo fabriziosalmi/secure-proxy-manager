@@ -15,6 +15,13 @@ for at least one minor release before disappearing.
 
 ## [Unreleased]
 
+## [3.45.4] - 2026-12-16
+
+A request the WAF blocks gets its block page, where the client got a
+403 with an empty body. Only the WAF changes behaviour; the other images
+change only their version. No change is marked **BREAKING** and
+`X-API-Version` stays 1.
+
 ### Fixed
 
 - A request the WAF blocks gets the block page, and one it refuses while its
