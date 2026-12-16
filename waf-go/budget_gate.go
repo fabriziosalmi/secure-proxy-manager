@@ -142,23 +142,13 @@ func refuseOverBudget(w icap.ResponseWriter, req *icap.Request, eventID string) 
 	}
 	budgetRefused.Add(1)
 	logOverBudget("REQMOD", "refused with 503", req)
-	body := `<html><body><h1>503 Service Unavailable</h1><p>The WAF is busy inspecting other requests. Try again shortly.</p></body></html>`
-	resp := &http.Response{
-		Status:        "503 Service Unavailable",
-		StatusCode:    http.StatusServiceUnavailable,
-		Proto:         "HTTP/1.1",
-		ProtoMajor:    1,
-		ProtoMinor:    1,
-		Header:        make(http.Header),
-		Body:          io.NopCloser(strings.NewReader(body)),
-		ContentLength: int64(len(body)),
-	}
-	resp.Header.Set("Content-Type", "text/html")
-	resp.Header.Set("Retry-After", "10")
+	page := `<html><body><h1>503 Service Unavailable</h1><p>The WAF is busy inspecting other requests. Try again shortly.</p></body></html>`
+	h := make(http.Header)
+	h.Set("Retry-After", "10")
 	if eventID != "" {
-		resp.Header.Set("X-WAF-Event-Id", eventID)
+		h.Set("X-WAF-Event-Id", eventID)
 	}
-	w.WriteHeader(200, resp, true)
+	sendPage(w, http.StatusServiceUnavailable, h, page)
 }
 
 // respmodWeight is what EvaluateResponse reads: a text body that is not

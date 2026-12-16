@@ -902,30 +902,39 @@ func declaredLength(h http.Header) (int64, bool) {
 // up by Squid's access log (custom `spm` logformat) and joined to the
 // proxy_logs row end-to-end (issue #107).
 func sendBlockResponse(w icap.ResponseWriter, category string, score int, eventID string) {
-	body := fmt.Sprintf(
+	page := fmt.Sprintf(
 		`<html><body><h1>403 Forbidden</h1><p>Request blocked by WAF.</p><p>Category: <b>%s</b> | Score: %d</p></body></html>`,
 		html.EscapeString(category), score)
 
-	resp := &http.Response{
-		Status:        "403 Forbidden",
-		StatusCode:    403,
-		Proto:         "HTTP/1.1",
-		ProtoMajor:    1,
-		ProtoMinor:    1,
-		Header:        make(http.Header),
-		Body:          io.NopCloser(strings.NewReader(body)),
-		ContentLength: int64(len(body)),
-	}
-	resp.Header.Set("Content-Type", "text/html")
+	h := make(http.Header)
 	if eventID != "" {
-		resp.Header.Set("X-WAF-Event-Id", eventID)
+		h.Set("X-WAF-Event-Id", eventID)
 	}
 	// An ICAP response header, not an HTTP one: Squid logs it from the ICAP
 	// reply (%{X-SPM-Reason}adapt::<last_h in the spm logformat), which only
 	// this service writes, so the backend can tell a WAF block from a Squid
 	// deny (both are a 403) and an upstream server cannot claim to be the WAF.
 	w.Header().Set("X-SPM-Reason", "waf")
+	sendPage(w, http.StatusForbidden, h, page)
+}
+
+// sendPage answers with an HTTP response of the WAF's own in place of the
+// message: the status, header h and the HTML page, with its Content-Length.
+// The page goes into the ICAP body: WriteHeader sends only the header, and the
+// 403 and 503 pages reached the client empty.
+func sendPage(w icap.ResponseWriter, code int, h http.Header, page string) {
+	h.Set("Content-Type", "text/html")
+	h.Set("Content-Length", strconv.Itoa(len(page)))
+	resp := &http.Response{
+		StatusCode:    code,
+		Proto:         "HTTP/1.1",
+		ProtoMajor:    1,
+		ProtoMinor:    1,
+		Header:        h,
+		ContentLength: int64(len(page)),
+	}
 	w.WriteHeader(200, resp, true)
+	_, _ = io.WriteString(w, page)
 }
 
 func truncate(s string, max int) string {
