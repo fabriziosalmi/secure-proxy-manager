@@ -15,7 +15,7 @@ RUN CGO_ENABLED=0 GOOS=linux go build -trimpath \
     -o waf-server .
 
 # Pin: alpine 3.21.3 (2025-03)
-FROM alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+FROM alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
 # Version floors for packages the published alpine:3.24.4 lags on, so the build
 # fails rather than ships if the fixed package is gone: busybox, busybox-binsh
 # and ssl_client (CVE-2026-140044, the base ships 1.37.0-r31) and libcrypto3 and
