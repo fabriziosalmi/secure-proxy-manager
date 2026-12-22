@@ -333,7 +333,9 @@ these with one click. The entries are recorded under the list's URL and name,
 so the list can be removed as a whole later.
 
 **IP lists:** Firehol Level 1, Spamhaus DROP, Spamhaus EDROP, Emerging Threats,
-CINS Army, Stamparm Ipsum (level 3 and above), Blocklist.de All.
+CINS Army, Stamparm Ipsum (level 3 and above), Blocklist.de All, NetAPI
+Honeypot Attackers ([NetAPI](https://netapi.com/compromised-ips/), licensed
+under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)).
 
 **Domain lists:** StevenBlack Unified, URLhaus Malware (through the
 [malware-filter](https://gitlab.com/malware-filter/urlhaus-filter) mirror),

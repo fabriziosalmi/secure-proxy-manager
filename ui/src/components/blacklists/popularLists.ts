@@ -18,6 +18,7 @@ export const popularIpLists: readonly PopularList[] = [
   { name: 'CINS Army', url: 'https://cinsarmy.com/list/ci-badguys.txt', desc: 'High-confidence malicious IP addresses' },
   { name: 'Stamparm Ipsum (L3+)', url: 'https://raw.githubusercontent.com/stamparm/ipsum/master/levels/3.txt', desc: 'Daily threat intelligence feed: IPs seen on 3 or more blacklists' },
   { name: 'Blocklist.de All', url: 'https://lists.blocklist.de/lists/all.txt', desc: 'All attack IPs reported to blocklist.de in the last 48 hours' },
+  { name: 'NetAPI Honeypot Attackers', url: 'https://netapi.com/api2/netapi-compromised-ips.txt', desc: 'IPs that attacked NetAPI honeypot sensors in the last 48 hours' },
 ];
 
 // Every list here must fit the DNS sinkhole: the domain blacklist is capped
