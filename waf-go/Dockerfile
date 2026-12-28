@@ -1,5 +1,5 @@
 # Pin: golang 1.27.3 alpine (2026-10)
-FROM golang:1.27-alpine@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1 AS builder
+FROM golang:1.27-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS builder
 
 WORKDIR /app
 COPY go.mod go.sum ./
@@ -15,7 +15,7 @@ RUN CGO_ENABLED=0 GOOS=linux go build -trimpath \
     -o waf-server .
 
 # Pin: alpine 3.21.3 (2025-03)
-FROM alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+FROM alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 # Version floors for packages the published alpine:3.24.4 lags on, so the build
 # fails rather than ships if the fixed package is gone: busybox, busybox-binsh
 # and ssl_client (CVE-2026-140044, the base ships 1.37.0-r31) and libcrypto3 and
