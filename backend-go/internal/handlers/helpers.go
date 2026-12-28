@@ -161,7 +161,23 @@ func isWritableSettingKey(key string) bool {
 	return len(key) <= 100 && validKeyRE.MatchString(key) && !internallyManagedSettings[key] && !database.IsRetiredSetting(key)
 }
 
-// downloadWithRetry fetches a URL (max maxBytes) with up to 3 retries (exp backoff).
+// downloadTooLargeError is a response above the caller's cap. It is not
+// retried: the same URL is no smaller a second later, and each attempt reads
+// up to the cap again.
+type downloadTooLargeError struct {
+	max  int64
+	size int64 // the Content-Length the server announced, or 0 when it sent none
+}
+
+func (e *downloadTooLargeError) Error() string {
+	if e.size > 0 {
+		return fmt.Sprintf("response is %d bytes, above the %d byte cap", e.size, e.max)
+	}
+	return fmt.Sprintf("response exceeds %d bytes", e.max)
+}
+
+// downloadWithRetry fetches a URL (max maxBytes) with up to 3 attempts (exp
+// backoff). A response above maxBytes fails at once.
 func downloadWithRetry(rawURL string, maxBytes int64) ([]byte, error) {
 	retryDelay := [3]time.Duration{0, 1 * time.Second, 2 * time.Second}
 	var lastErr error
@@ -171,16 +187,24 @@ func downloadWithRetry(rawURL string, maxBytes int64) ([]byte, error) {
 		if err == nil {
 			return body, nil
 		}
+		var tooLarge *downloadTooLargeError
+		if errors.As(err, &tooLarge) {
+			return nil, err
+		}
 		lastErr = err
 	}
 	return nil, fmt.Errorf("after 3 attempts: %w", lastErr)
 }
 
+// downloadClient is the client downloadOnce uses. It is a variable so a test
+// can serve a list from a loopback server; nothing else replaces it.
+var downloadClient = ssrfSafeClient
+
 func downloadOnce(rawURL string, maxBytes int64) ([]byte, error) {
 	// SSRF-safe client validates the destination IP at dial time and on every
 	// redirect, so DNS rebinding between the pre-check and the fetch cannot reach
 	// internal addresses.
-	client := ssrfSafeClient()
+	client := downloadClient()
 	req, err := http.NewRequest(http.MethodGet, rawURL, nil)
 	if err != nil {
 		return nil, err
@@ -194,10 +218,14 @@ func downloadOnce(rawURL string, maxBytes int64) ([]byte, error) {
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("HTTP %d", resp.StatusCode)
 	}
+	// An announced size above the cap is refused before the body is read.
+	if resp.ContentLength > maxBytes {
+		return nil, &downloadTooLargeError{max: maxBytes, size: resp.ContentLength}
+	}
 	lr := &limitedReader{r: resp.Body, n: maxBytes}
 	data, err := readAll(lr)
 	if lr.exceeded {
-		return nil, fmt.Errorf("response exceeds %d bytes", maxBytes)
+		return nil, &downloadTooLargeError{max: maxBytes}
 	}
 	return data, err
 }

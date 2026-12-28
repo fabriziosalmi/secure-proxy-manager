@@ -700,7 +700,24 @@ var fetchImportURL = func(rawURL string) (content string, status int, detail str
 		}
 		return "", http.StatusForbidden, "requests to private/reserved networks are blocked"
 	}
+	return downloadImport(rawURL)
+}
+
+// downloadImport fetches a list the SSRF check has let through. A list above
+// maxImportSize is a 413, at the first attempt: retried, it was downloaded
+// three times and its 400 came after the server's 60 s WriteTimeout on a
+// slow link, so the client got no answer at all.
+func downloadImport(rawURL string) (content string, status int, detail string) {
 	body, err := downloadWithRetry(rawURL, maxImportSize)
+	var tooLarge *downloadTooLargeError
+	if errors.As(err, &tooLarge) {
+		if tooLarge.size > 0 {
+			return "", http.StatusRequestEntityTooLarge, fmt.Sprintf(
+				"the list at the URL is %d bytes, above the %d MB import cap", tooLarge.size, maxImportSize>>20)
+		}
+		return "", http.StatusRequestEntityTooLarge, fmt.Sprintf(
+			"the list at the URL is larger than the %d MB import cap", maxImportSize>>20)
+	}
 	if err != nil {
 		return "", http.StatusBadRequest, "failed to fetch URL: " + err.Error()
 	}

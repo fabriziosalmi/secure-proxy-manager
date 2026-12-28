@@ -41,6 +41,16 @@ for at least one minor release before disappearing.
   `X-API-Version` stays 1: no route, field or other status code changes, and
   a caller that treated the `400` as "already there" reads the same fact from
   `already_listed`.
+- **BREAKING:** `POST /api/blacklists/import` with a URL whose list is above
+  the 32 MB cap answers `413` (`too_large`) instead of `400`, at the first
+  attempt. The size refusal was retried like a network error, so the list
+  was downloaded three times; measured on 3.45.4 with a 100,737,884-byte
+  list over a 0.6 MiB/s link, the `400` came after 162 s, past the server's
+  60 s `WriteTimeout`, and the client got no answer at all. A list whose
+  server announces its size is now refused before its body is read. Other
+  failed downloads are still tried three times. `X-API-Version` stays 1: no
+  route or field changes, and the endpoint already answered `413` for an
+  import that would pass the domain blacklist limit.
 
 ### Security
 
