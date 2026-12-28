@@ -65,7 +65,7 @@ The body is a flat object mapping setting names to their new values:
 }
 ```
 
-All updates are applied in a single transaction, and then the proxy's files are written: the toggle markers in `/config` for the toggles in the request, `squid_settings.env` (port, cache sizes, extra SSL ports) on every request, and the list, time and bandwidth files when their settings are in the request. The proxy picks them up on the next reload; the Settings page calls `POST /api/maintenance/reload-config` after a save that changes a proxy setting, and an API client should do the same. The same name and value validation applies as for the single-setting endpoint. Every value is checked before anything is written; a request with refused values answers `400` with all of them in `errors` and the first, in key order, in `detail`:
+All updates are applied in a single transaction, and then the proxy's files are written: the toggle markers in `/config` for the toggles in the request, `squid_settings.env` (port, cache sizes, extra SSL ports) on every request, and the list, time and bandwidth files when their settings are in the request. The proxy picks them up on the next reload; the Settings page calls `POST /api/maintenance/reload-config` after a save that changes a proxy setting, and an API client should do the same. When the request carries such a setting the answer says so: `data.reload_required` is `true` and `data.reload_keys` lists those settings, sorted. Until reload-config answers `"status": "success"`, Squid keeps its previous configuration. The same name and value validation applies as for the single-setting endpoint. Every value is checked before anything is written; a request with refused values answers `400` with all of them in `errors` and the first, in key order, in `detail`:
 
 ```json
 {
@@ -137,7 +137,7 @@ POST /api/settings
 { "egress_default_deny": "true" }
 ```
 
-`egress_default_deny` is a boolean setting, sent as the string `"true"` or `"false"` (default `"false"`). `POST /api/settings` and `PUT /api/settings/egress_default_deny` write or remove the marker file `/config/egress_default_deny`; `POST /api/maintenance/reload-config` then makes the proxy apply it. The setting is also the "Only allowlisted destinations" toggle under Settings > Filtering, which refuses to save it while the allowlist is empty; the API does not refuse.
+`egress_default_deny` is a boolean setting, sent as the string `"true"` or `"false"` (default `"false"`). `POST /api/settings` and `PUT /api/settings/egress_default_deny` write or remove the marker file `/config/egress_default_deny` and answer `data.reload_required: true`; `POST /api/maintenance/reload-config` then makes the proxy apply it. The setting is also the "Only allowlisted destinations" toggle under Settings > Filtering, which refuses to save it while the allowlist is empty; the API does not refuse.
 
 When `"false"` (the default) local clients may reach any destination that is not blocked. When `"true"` they may reach only the destinations on the default-deny allowlist, LAN destinations (`10.0.0.0/8`, `192.168.0.0/16`) and IP exceptions; everything else is refused with a Squid 403.
 
