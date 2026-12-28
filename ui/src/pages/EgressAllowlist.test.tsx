@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { screen, waitFor, fireEvent, within } from '@testing-library/react'
 import { AxiosError, AxiosHeaders } from 'axios'
+import toast from 'react-hot-toast'
 import { renderWithProviders, setRomeTimeZone } from '../test/helpers'
 import { expectNoAxeViolations } from '../test/axe'
 import { api } from '../lib/api'
@@ -190,18 +191,33 @@ describe('EgressAllowlist', () => {
   })
 
   it('shows the backend refusal at the field it concerns', async () => {
-    vi.mocked(api.post).mockRejectedValueOnce(badRequest('entry already in allowlist'))
+    vi.mocked(api.post).mockRejectedValueOnce(badRequest('entry must be an IP, CIDR, or domain'))
     renderWithProviders(<EgressAllowlist />)
     const dest = screen.getByLabelText('Destination')
     fireEvent.change(dest, { target: { value: 'acme-v02.api.letsencrypt.org' } })
     fireEvent.click(screen.getByRole('button', { name: 'Add' }))
-    expect(await screen.findByText('entry already in allowlist')).toBeInTheDocument()
-    expect(dest).toHaveAccessibleDescription('entry already in allowlist')
+    expect(await screen.findByText('entry must be an IP, CIDR, or domain')).toBeInTheDocument()
+    expect(dest).toHaveAccessibleDescription('entry must be an IP, CIDR, or domain')
 
     vi.mocked(api.post).mockRejectedValueOnce(badRequest('description: must be at most 500 characters'))
     fireEvent.click(screen.getByRole('button', { name: 'Add' }))
     expect(await screen.findByText('description: must be at most 500 characters')).toBeInTheDocument()
     expect(screen.getByLabelText('Note (optional)')).toHaveAttribute('aria-invalid', 'true')
+  })
+
+  // Already listed is not a refusal: the server answers 200 and says so; the
+  // page shows that message, not "Added", and marks no field invalid.
+  it('says the destination is already listed instead of added', async () => {
+    const said = '"acme-v02.api.letsencrypt.org" is already on the egress allowlist'
+    vi.spyOn(toast, 'success')
+    vi.mocked(api.post).mockResolvedValueOnce({ data: { status: 'success', message: said, data: { already_listed: true } } } as never)
+    renderWithProviders(<EgressAllowlist />)
+    const dest = screen.getByLabelText('Destination')
+    fireEvent.change(dest, { target: { value: 'acme-v02.api.letsencrypt.org' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(said))
+    expect(toast.success).not.toHaveBeenCalledWith(expect.stringMatching(/^Added /))
+    expect(dest).not.toHaveAttribute('aria-invalid', 'true')
   })
 
   it('removes an entry after a confirmation that names it', async () => {

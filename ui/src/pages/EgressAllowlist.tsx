@@ -140,8 +140,11 @@ function AddDestination({ onAdded }: { onAdded: () => void }) {
     inFlight.current = true;
     setBusy(true);
     try {
-      await api.post('egress-allowlist', { entry, include_subdomains: include, description: note.trim() });
-      toast.success(`Added ${include ? `${entry} and its subdomains` : entry} to the default-deny allowlist`);
+      const r = await api.post('egress-allowlist', { entry, include_subdomains: include, description: note.trim() });
+      // Already on the list is not a refusal: nothing was added, and the
+      // server says so; the page shows that, not "Added".
+      if (r?.data?.data?.already_listed) toast.success(String(r.data.message));
+      else toast.success(`Added ${include ? `${entry} and its subdomains` : entry} to the default-deny allowlist`);
       setValue('');
       setSubdomains(false);
       setNote('');
