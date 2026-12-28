@@ -34,17 +34,34 @@ if [ "${E2E_PROD:-0}" = 1 ]; then
   : "${SPM_IMAGE_TAG:?E2E_PROD=1 needs SPM_IMAGE_TAG naming the prebuilt images}"
   export SPM_IMAGE_TAG
   cp deploy/docker-compose.prod.yml compose.prod.yml
-  export COMPOSE_FILE=compose.prod.yml
+  BASE_COMPOSE=compose.prod.yml
   UP_ARGS=(up -d --pull never)
   echo "── production compose, images tagged ${SPM_IMAGE_TAG} ──"
 else
+  BASE_COMPOSE=docker-compose.yml
   UP_ARGS=(up -d --build)
 fi
+
+# The web publishes 80 and 443 for a real host, and this script talks to it
+# only on 8011 and 8443, the same container ports. On a hosted runner 443 is
+# sometimes already taken before the job starts, and compose up then fails
+# with "failed to bind host port 0.0.0.0:443/tcp: address already in use"
+# before any check runs (seen on 2026-12-28 on #788 and #790). So the web
+# publishes only 8011 and 8443 here; the port mappings are the one thing this
+# override changes.
+cat > ci-e2e.ports.yml <<'YAML'
+services:
+  web:
+    ports: !override
+      - "8011:8011"
+      - "8443:8443"
+YAML
+export COMPOSE_FILE="${BASE_COMPOSE}:ci-e2e.ports.yml"
 
 cleanup() {
   echo "── teardown ──"
   docker compose down -v --remove-orphans >/dev/null 2>&1 || true
-  rm -f .env
+  rm -f .env ci-e2e.ports.yml
   [ "${E2E_PROD:-0}" = 1 ] && rm -f compose.prod.yml
   return 0
 }
@@ -86,6 +103,12 @@ mkdir -p config config/dnsmasq.d data logs
 chmod -R a+rwX config data 2>/dev/null || true
 sudo -n chown -R 65534:65534 logs 2>/dev/null || chown -R 65534:65534 logs 2>/dev/null || true
 chmod 0755 logs 2>/dev/null || true
+
+# Who already listens on 80 and 443, so a runner that holds one of them is
+# named in the log instead of guessed at.
+echo "── listeners on 80 and 443 before compose up ──"
+{ sudo -n ss -ltnpH '( sport = :80 or sport = :443 )' 2>/dev/null \
+    || ss -ltnH '( sport = :80 or sport = :443 )' 2>/dev/null; } | sed 's/^/  /' || true
 
 echo "── docker compose ${UP_ARGS[*]} ──"
 if ! docker compose "${UP_ARGS[@]}"; then
