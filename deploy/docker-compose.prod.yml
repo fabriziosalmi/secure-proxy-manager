@@ -350,7 +350,7 @@ services:
       - NET_BIND_SERVICE
 
   tailscale:
-    image: tailscale/tailscale:v1.106.5@sha256:9119cc18a8d35d208f30dab95072c4311516c05f2419bc58b6f380008d10b387
+    image: tailscale/tailscale:v1.106.6@sha256:b6f00ab1c0a8423591e587847c58ac21f64c043fc644a161a7f85791dbd94f45
     hostname: ${TAILSCALE_HOSTNAME:-secure-proxy}
     environment:
       - TS_AUTHKEY=${TS_AUTHKEY:-}
@@ -392,7 +392,7 @@ services:
       - observability
 
   grafana:
-    image: grafana/grafana:13.4.0@sha256:0dcf4655bb133fe9f477dadc16c89b28d3da234b4598221ea693c391ac0d68b2
+    image: grafana/grafana:13.4.1@sha256:5733544633c2af3000acf7cb689848aaa9a87f8562d15e3f27b3f0f1341263a7
     container_name: secure-proxy-manager-grafana
     # Grafana refuses to start without an explicit admin password. This file is
     # what install.sh deploys, and it defaulted GF_SECURITY_ADMIN_PASSWORD to
