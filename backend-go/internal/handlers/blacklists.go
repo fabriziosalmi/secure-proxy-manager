@@ -440,8 +440,17 @@ func (h *BlacklistHandlers) AddDstAllow(w http.ResponseWriter, r *http.Request) 
 	}
 	_, err := h.db.Exec("INSERT INTO dst_allowlist(entry, type, description) VALUES(?,?,?)", entry, typ, item.Description)
 	if err != nil {
+		// An entry already on the allowlist stays as it is, and the answer
+		// says so the way the other lists do. It was a 400 with the same
+		// code as a malformed entry, so a script that re-applies its
+		// allowlist could tell "already there" from "refused" only by
+		// matching the detail text.
 		if strings.Contains(err.Error(), "UNIQUE") {
-			writeError(w, http.StatusBadRequest, "entry already in allowlist")
+			writeJSON(w, http.StatusOK, map[string]any{
+				"status":  "success",
+				"message": fmt.Sprintf("%q is already on the egress allowlist", entry),
+				"data":    map[string]any{"already_listed": true},
+			})
 			return
 		}
 		writeInternalError(w, "add_egress_allowlist", err)
