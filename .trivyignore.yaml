@@ -13,32 +13,34 @@
 # Recorded 2026-09-30, after the bump that took these four images from 340
 # fixable HIGH/CRITICAL findings to 9.
 vulnerabilities:
-  # grafana/grafana:13.4.0: what is left in the bundled datasource plugins is the
-  # tempo one, which vendors a pre-release of github.com/grafana/tempo. 13.3.3
-  # rebuilt the others. Recorded 2026-10-28, checked again 2026-12-12.
+  # grafana/grafana:13.4.1: the tempo datasource plugin still vendors a
+  # pre-release of github.com/grafana/tempo. Recorded 2026-10-28, checked again
+  # 2026-12-12 and on 2026-12-28, when the --show-suppressed log of the scan
+  # showed both still matching in 13.4.1, the newest tag.
   - id: CVE-2026-21728
-    statement: "github.com/grafana/tempo pre-release v1.5.1-0.20260910130453 in the tempo datasource plugin bundled with grafana/grafana:13.4.0; Grafana pins a pre-release of it, so no tag of ours fixes this."
-    expired_at: 2026-12-31
+    statement: "github.com/grafana/tempo pre-release v1.5.1-0.20260910130453 in the tempo datasource plugin bundled with grafana/grafana:13.4.1, the newest tag on Docker Hub on 2026-12-28; Grafana pins a pre-release of it, so no tag of ours fixes this."
+    expired_at: 2027-01-31
   - id: CVE-2026-28377
-    statement: "github.com/grafana/tempo in the tempo datasource plugin bundled with grafana/grafana:13.4.0; same."
-    expired_at: 2026-12-31
+    statement: "github.com/grafana/tempo in the tempo datasource plugin bundled with grafana/grafana:13.4.1; same."
+    expired_at: 2027-01-31
   # grafana/k6:2.4.0 — Alpine packages whose fixed build k6 has not published
   # in the image yet. Test-only (the bench plane). Carried here rather than
   # left out of the scan: 0.55.0 had 69 findings, and excluding the image was
   # the reason it went unnoticed.
   - id: CVE-2026-107891
-    statement: "musl 1.2.6-r2 (musl and musl-utils) in grafana/k6:2.4.0, the newest tag, checked on Docker Hub 2026-12-12; fixed in 1.2.6-r3, pending an upstream rebuild. Recorded 2026-11-11."
-    expired_at: 2026-12-31
+    statement: "musl 1.2.6-r2 (musl and musl-utils) in grafana/k6:2.4.0, the newest tag, checked on Docker Hub 2026-12-28; fixed in 1.2.6-r3, pending an upstream rebuild. Recorded 2026-11-11, extended 2026-12-28."
+    expired_at: 2027-01-31
   - id: CVE-2026-85091
-    statement: "zlib 1.3.2-r0 in grafana/k6:2.4.0, the newest tag, checked on Docker Hub 2026-12-12; fixed in 1.3.2-r1, pending an upstream rebuild. Recorded 2026-11-11."
-    expired_at: 2026-12-31
+    statement: "zlib 1.3.2-r0 in grafana/k6:2.4.0, the newest tag, checked on Docker Hub 2026-12-28; fixed in 1.3.2-r1, pending an upstream rebuild. Recorded 2026-11-11, extended 2026-12-28."
+    expired_at: 2027-01-31
 
   # Alpine packages whose fixed build the newest tag of each image does not
   # carry. Recorded 2026-12-04, when the nightly CI scan found them in four
   # images. Checked again 2026-12-12: tailscale/tailscale:v1.106.5 is clean and
   # nginx:1.31.11-alpine-slim has the OpenSSL fixes, so what is left is
   # grafana/grafana:13.4.0 (Alpine 3.24.4), grafana/k6:2.4.0 (3.24.2) and, for
-  # busybox only, nginx:1.31.11-alpine-slim (3.24.4). The fixed builds are in the
+  # busybox only, nginx:1.31.11-alpine-slim (3.24.4). Checked again 2026-12-28
+  # in the --show-suppressed log: the same holds for grafana/grafana:13.4.1. The fixed builds are in the
   # Alpine repositories, but alpine:3.24 itself was last published on 2026-11-08
   # and still has the vulnerable ones, so an image built on it gets them too.
   # That is why the expiry moved from 2026-12-18 to 2027-01-15. Scoped by purl to
@@ -51,7 +53,7 @@ vulnerabilities:
       - "pkg:apk/alpine/busybox@1.37.0-r31?arch=x86_64&distro=3.24.4"
       - "pkg:apk/alpine/ssl_client@1.37.0-r31?arch=x86_64&distro=3.24.2"
       - "pkg:apk/alpine/ssl_client@1.37.0-r31?arch=x86_64&distro=3.24.4"
-    statement: "BusyBox information disclosure, fixed in busybox 1.37.0-r32; busybox, busybox-binsh and ssl_client 1.37.0-r31 in grafana/grafana:13.4.0, grafana/k6:2.4.0 and nginx:1.31.11-alpine-slim, the newest stable tags on Docker Hub on 2026-12-12; upstream rebuild required. Recorded 2026-12-04, extended 2026-12-12."
+    statement: "BusyBox information disclosure, fixed in busybox 1.37.0-r32; busybox, busybox-binsh and ssl_client 1.37.0-r31 in grafana/grafana:13.4.1, grafana/k6:2.4.0 and nginx:1.31.11-alpine-slim, the newest stable tags on Docker Hub on 2026-12-28; upstream rebuild required. Recorded 2026-12-04, extended 2026-12-12."
     expired_at: 2027-01-15
   - id: CVE-2026-107494
     purls:
@@ -59,7 +61,7 @@ vulnerabilities:
       - "pkg:apk/alpine/libcrypto3@3.5.9-r0?arch=x86_64&distro=3.24.4"
       - "pkg:apk/alpine/libssl3@3.5.8-r0?arch=x86_64&distro=3.24.2"
       - "pkg:apk/alpine/libssl3@3.5.9-r0?arch=x86_64&distro=3.24.4"
-    statement: "OpenSSL QUIC unbounded frame DoS, fixed in 3.5.10-r0; libcrypto3 and libssl3 3.5.9-r0 in grafana/grafana:13.4.0 and 3.5.8-r0 in grafana/k6:2.4.0, the newest stable tags on Docker Hub on 2026-12-12; upstream rebuild required. Recorded 2026-12-04, extended 2026-12-12."
+    statement: "OpenSSL QUIC unbounded frame DoS, fixed in 3.5.10-r0; libcrypto3 and libssl3 3.5.9-r0 in grafana/grafana:13.4.1 and 3.5.8-r0 in grafana/k6:2.4.0, the newest stable tags on Docker Hub on 2026-12-28; upstream rebuild required. Recorded 2026-12-04, extended 2026-12-12."
     expired_at: 2027-01-15
   - id: CVE-2026-124709
     purls:
@@ -67,7 +69,7 @@ vulnerabilities:
       - "pkg:apk/alpine/libcrypto3@3.5.9-r0?arch=x86_64&distro=3.24.4"
       - "pkg:apk/alpine/libssl3@3.5.8-r0?arch=x86_64&distro=3.24.2"
       - "pkg:apk/alpine/libssl3@3.5.9-r0?arch=x86_64&distro=3.24.4"
-    statement: "OpenSSL QUIC memory leak, fixed in 3.5.9-r2; libcrypto3 and libssl3 3.5.9-r0 in grafana/grafana:13.4.0 and 3.5.8-r0 in grafana/k6:2.4.0, the newest stable tags on Docker Hub on 2026-12-12; upstream rebuild required. Recorded 2026-11-26, extended 2026-12-12."
+    statement: "OpenSSL QUIC memory leak, fixed in 3.5.9-r2; libcrypto3 and libssl3 3.5.9-r0 in grafana/grafana:13.4.1 and 3.5.8-r0 in grafana/k6:2.4.0, the newest stable tags on Docker Hub on 2026-12-28; upstream rebuild required. Recorded 2026-11-26, extended 2026-12-12."
     expired_at: 2027-01-15
 
   # Found on 2026-12-28, when the repository scan went green again and stopped

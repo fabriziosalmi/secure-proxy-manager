@@ -21,6 +21,21 @@ for at least one minor release before disappearing.
   the WAF already are, which fixes CVE-2026-97044. It was the one module left
   on 0.62.0, and the Trivy scan of the repository failed on it, on `main` every
   night since 2026-12-17 and on every pull request.
+- The stacks pin grafana/grafana 13.4.1 and tailscale/tailscale v1.106.6, the
+  newest tags on Docker Hub on 2026-12-28. The other third-party images
+  (grafana/k6 2.4.0, nginx 1.31.11-alpine-slim, prom/prometheus v3.17.0)
+  were already on theirs.
+- The scan of the images the compose files pin passes again. With the
+  repository scan green it ran for the first time since 2026-12-17 and found
+  BusyBox CVE-2026-124747 and CVE-2026-38754, and Go CVE-2026-97044,
+  CVE-2026-97048, CVE-2026-97049, CVE-2026-97050 and CVE-2026-97053 in Go
+  binaries built with Go 1.27.3 or 1.27.4, in all five images. No newer tag
+  fixes them, so `.trivyignore.yaml` lists them scoped by purl to the exact
+  builds, expiring 2027-01-31. The four entries that expired on 2026-12-31
+  still match in the newest tags and are extended to 2027-01-31.
+- The image scan prints the findings `.trivyignore.yaml` suppresses
+  (`--show-suppressed`), so the CI log shows whether an entry still matches
+  anything when its expiry comes up.
 
 ## [3.45.4] - 2026-12-16
 
