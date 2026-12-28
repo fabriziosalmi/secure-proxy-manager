@@ -69,3 +69,70 @@ vulnerabilities:
       - "pkg:apk/alpine/libssl3@3.5.9-r0?arch=x86_64&distro=3.24.4"
     statement: "OpenSSL QUIC memory leak, fixed in 3.5.9-r2; libcrypto3 and libssl3 3.5.9-r0 in grafana/grafana:13.4.0 and 3.5.8-r0 in grafana/k6:2.4.0, the newest stable tags on Docker Hub on 2026-12-12; upstream rebuild required. Recorded 2026-11-26, extended 2026-12-12."
     expired_at: 2027-01-15
+
+  # Found on 2026-12-28, when the repository scan went green again and stopped
+  # masking this one. Every image below is on its newest tag on Docker Hub that
+  # day (grafana/grafana 13.4.1, grafana/k6 2.4.0, nginx 1.31.11-alpine-slim,
+  # prom/prometheus v3.17.0, tailscale/tailscale v1.106.6), so what is left is
+  # upstream's to rebuild: BusyBox builds older than 1.37.0-r35, and Go binaries
+  # built with Go 1.27.3 or 1.27.4 (fixed in 1.27.5) and golang.org/x/net older
+  # than 0.64.0. Scoped by purl to the exact builds, so a rebuilt image is
+  # scanned in full.
+  - id: CVE-2026-124747
+    purls:
+      - "pkg:apk/alpine/busybox-binsh@1.37.0-r31?arch=x86_64&distro=3.24.2"
+      - "pkg:apk/alpine/busybox-binsh@1.37.0-r31?arch=x86_64&distro=3.24.4"
+      - "pkg:apk/alpine/busybox-binsh@1.37.0-r32?arch=x86_64&distro=3.24.4"
+      - "pkg:apk/alpine/busybox@1.37.0-r31?arch=x86_64&distro=3.24.2"
+      - "pkg:apk/alpine/busybox@1.37.0-r31?arch=x86_64&distro=3.24.4"
+      - "pkg:apk/alpine/busybox@1.37.0-r32?arch=x86_64&distro=3.24.4"
+      - "pkg:apk/alpine/ssl_client@1.37.0-r31?arch=x86_64&distro=3.24.2"
+      - "pkg:apk/alpine/ssl_client@1.37.0-r31?arch=x86_64&distro=3.24.4"
+      - "pkg:apk/alpine/ssl_client@1.37.0-r32?arch=x86_64&distro=3.24.4"
+    statement: "BusyBox wget FTP resume heap overflow, fixed in 1.37.0-r35; busybox, busybox-binsh and ssl_client 1.37.0-r31 in grafana/grafana:13.4.1, grafana/k6:2.4.0 and nginx:1.31.11-alpine-slim, and 1.37.0-r32 in tailscale/tailscale:v1.106.6, the newest tags on Docker Hub on 2026-12-28; upstream rebuild required. Recorded 2026-12-28."
+    expired_at: 2027-01-31
+  - id: CVE-2026-38754
+    purls:
+      - "pkg:apk/alpine/busybox-binsh@1.37.0-r31?arch=x86_64&distro=3.24.2"
+      - "pkg:apk/alpine/busybox-binsh@1.37.0-r31?arch=x86_64&distro=3.24.4"
+      - "pkg:apk/alpine/busybox-binsh@1.37.0-r32?arch=x86_64&distro=3.24.4"
+      - "pkg:apk/alpine/busybox@1.37.0-r31?arch=x86_64&distro=3.24.2"
+      - "pkg:apk/alpine/busybox@1.37.0-r31?arch=x86_64&distro=3.24.4"
+      - "pkg:apk/alpine/busybox@1.37.0-r32?arch=x86_64&distro=3.24.4"
+      - "pkg:apk/alpine/ssl_client@1.37.0-r31?arch=x86_64&distro=3.24.2"
+      - "pkg:apk/alpine/ssl_client@1.37.0-r31?arch=x86_64&distro=3.24.4"
+      - "pkg:apk/alpine/ssl_client@1.37.0-r32?arch=x86_64&distro=3.24.4"
+    statement: "BusyBox ifsbreakup() heap overflow DoS, fixed in 1.37.0-r33; same packages and images as CVE-2026-124747. Recorded 2026-12-28."
+    expired_at: 2027-01-31
+  - id: CVE-2026-97044
+    purls:
+      - "pkg:golang/golang.org/x/net@v0.62.0"
+      - "pkg:golang/golang.org/x/net@v0.63.0"
+      - "pkg:golang/stdlib@v1.27.3"
+      - "pkg:golang/stdlib@v1.27.4"
+    statement: "Go DNS label length DoS, fixed in Go 1.26.12 and 1.27.5 and in golang.org/x/net 0.64.0; x/net v0.62.0 or v0.63.0 and Go 1.27.3 or 1.27.4 in the bundled datasource plugins of grafana/grafana:13.4.1, usr/bin/k6 in grafana/k6:2.4.0, bin/prometheus and bin/promtool in prom/prometheus:v3.17.0, and containerboot, tailscale and tailscaled in tailscale/tailscale:v1.106.6, the newest tags on Docker Hub on 2026-12-28; upstream rebuild required. Recorded 2026-12-28."
+    expired_at: 2027-01-31
+  - id: CVE-2026-97048
+    purls:
+      - "pkg:golang/stdlib@v1.27.3"
+      - "pkg:golang/stdlib@v1.27.4"
+    statement: "Go crafted Content-Type or Content-Disposition header, fixed in Go 1.26.12 and 1.27.5; Go 1.27.3 or 1.27.4 in the same binaries as CVE-2026-97044. Recorded 2026-12-28."
+    expired_at: 2027-01-31
+  - id: CVE-2026-97049
+    purls:
+      - "pkg:golang/stdlib@v1.27.3"
+      - "pkg:golang/stdlib@v1.27.4"
+    statement: "Go Content-Disposition parsing, fixed in Go 1.26.12 and 1.27.5; same binaries as CVE-2026-97044. Recorded 2026-12-28."
+    expired_at: 2027-01-31
+  - id: CVE-2026-97050
+    purls:
+      - "pkg:golang/stdlib@v1.27.3"
+      - "pkg:golang/stdlib@v1.27.4"
+    statement: "Go ReportErrorsWithLegacySemantics(true) option, fixed in Go 1.27.5; same binaries as CVE-2026-97044. Recorded 2026-12-28."
+    expired_at: 2027-01-31
+  - id: CVE-2026-97053
+    purls:
+      - "pkg:golang/stdlib@v1.27.3"
+      - "pkg:golang/stdlib@v1.27.4"
+    statement: "Go HTTPS proxy content exposure, fixed in Go 1.26.12 and 1.27.5; same binaries as CVE-2026-97044. Recorded 2026-12-28."
+    expired_at: 2027-01-31
