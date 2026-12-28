@@ -54,6 +54,12 @@ for at least one minor release before disappearing.
 
 ### Security
 
+- The documentation toolchain pins vite 6.4.6, which fixes
+  GHSA-p4f5-76q4-ffq7 (critical: a dev server exposed on the network
+  permitted remote code execution, vite 4.0.0 to 6.4.5). The override in
+  `docs/package.json` held vite at 6.4.5, so Dependabot could not propose
+  the fix. Only the dev server (`npm run docs:dev`) is affected; the
+  published site is static.
 - The `wafeval` tool is built with golang.org/x/net 0.64.0, as the backend and
   the WAF already are, which fixes CVE-2026-97044. It was the one module left
   on 0.62.0, and the Trivy scan of the repository failed on it, on `main` every
