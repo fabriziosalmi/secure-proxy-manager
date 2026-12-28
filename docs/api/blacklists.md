@@ -247,7 +247,9 @@ loopback, link-local, multicast, unspecified, in `0.0.0.0/8` or in CGNAT, the
 import is refused with `403`. A URL that is not `http` or `https`, or a host
 that does not resolve, is refused with `400`. The client checks the addresses
 again when it connects and on each of at most five redirects. The download is
-limited to 32 MB; three attempts are made before it fails with `400`.
+limited to 32 MB: a larger list is refused with `413` (`too_large`) at the
+first attempt, before its body is read when the server announces its size. A
+download that fails otherwise is tried three times before it fails with `400`.
 :::
 
 ---

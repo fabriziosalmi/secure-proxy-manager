@@ -373,8 +373,8 @@ curl -k -X POST $SPM/api/blacklists/import \
 ```
 
 An optional `"name"` labels the source, as the Popular lists do. The download
-is limited to 32 MB, and a URL whose host resolves to a private or internal
-address is refused. The retired per-type endpoints
+is limited to 32 MB (a larger list is refused with `413`), and a URL whose
+host resolves to a private or internal address is refused. The retired per-type endpoints
 `POST /api/ip-blacklist/import` and `POST /api/domain-blacklist/import` answer
 `410 Gone`.
 
