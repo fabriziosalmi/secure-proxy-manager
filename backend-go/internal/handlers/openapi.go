@@ -269,7 +269,11 @@ var openAPISchemas = map[string]any{
 	},
 	"SettingsUpdated": oaObject(map[string]any{
 		"status": map[string]any{"const": "success"}, "message": oaStr,
-		"data": oaObject(map[string]any{"kept": map[string]any{"type": "array", "items": oaStr}}, "kept"),
+		"data": oaObject(map[string]any{
+			"kept":            map[string]any{"type": "array", "items": oaStr},
+			"reload_required": oaBool,
+			"reload_keys":     map[string]any{"type": "array", "items": oaStr},
+		}, "kept"),
 	}, "status", "message", "data"),
 	"SettingValue": oaRequest(map[string]any{"value": oaStr}, "value"),
 

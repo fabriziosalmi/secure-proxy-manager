@@ -15,6 +15,19 @@ for at least one minor release before disappearing.
 
 ## [Unreleased]
 
+### Added
+
+- A settings save that carries a setting Squid applies only on a reload
+  (`egress_default_deny`, `ssl_bump_enabled`, the cache, LDAP, upstream and
+  proxy login settings, and the rest the Settings page reloads for) answers
+  `data.reload_required: true` and names them in `data.reload_keys`, on
+  `PUT /api/settings/{name}` and `POST /api/settings`. It answered
+  `"status": "success"` with nothing else, and Squid kept the previous
+  configuration until `POST /api/maintenance/reload-config`: measured on
+  v3.45.4, egress default-deny saved as on still let a destination off the
+  allowlist through 30 seconds later. The answer is otherwise unchanged, so
+  no change is **BREAKING** and `X-API-Version` stays 1.
+
 ### Changed
 
 - **BREAKING:** `POST /api/egress-allowlist` with an entry already on the
