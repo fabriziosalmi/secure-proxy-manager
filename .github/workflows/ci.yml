@@ -598,8 +598,12 @@ jobs:
           rc=0
           for img in $imgs; do
             echo "── $img"
+            # --show-suppressed prints what .trivyignore.yaml hides, so the
+            # log says whether an entry still matches anything when its
+            # expiry comes up. Suppressed findings do not set the exit code.
             trivy image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed \
-              --ignorefile .trivyignore.yaml --exit-code 1 --no-progress "$img" || rc=1
+              --ignorefile .trivyignore.yaml --show-suppressed \
+              --exit-code 1 --no-progress "$img" || rc=1
           done
           exit $rc
       - name: Report IaC misconfigurations (non-gating)
