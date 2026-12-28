@@ -604,6 +604,18 @@ sending both stores one dot.
 }
 ```
 
+An entry already on the list is not added again and is not a refusal: the
+answer is `200`, as for the other lists, with `data.already_listed: true` and
+the stored entry left as it was:
+
+```json
+{
+  "status": "success",
+  "message": "\"example.com\" is already on the egress allowlist",
+  "data": { "already_listed": true }
+}
+```
+
 **Refusals (`400`):**
 
 | `detail` | Cause |
@@ -612,7 +624,6 @@ sending both stores one dot.
 | `entry must be an IP, CIDR, or domain` | Not an address or CIDR, and not a valid domain with a dot |
 | `send example.com with include_subdomains (or write .example.com, with a leading dot) ...` | A domain written `*.example.com` |
 | `include_subdomains applies to a domain, not to an IP address or network` | `include_subdomains` with an address or CIDR |
-| `entry already in allowlist` | A duplicate |
 
 ---
 

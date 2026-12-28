@@ -17,6 +17,17 @@ for at least one minor release before disappearing.
 
 ### Changed
 
+- **BREAKING:** `POST /api/egress-allowlist` with an entry already on the
+  list answers `200` with `data.already_listed: true` and the stored entry
+  left as it was, instead of `400` `invalid_request` with
+  `entry already in allowlist`. The `400` was the code a malformed entry
+  gets, so a script re-applying its allowlist could tell "already there" from
+  "refused" only by matching the text; the other four lists answer the same
+  case with `200` and `already_listed` since 3.30.0. The page says the
+  destination is already listed instead of marking the field invalid.
+  `X-API-Version` stays 1: no route, field or other status code changes, and
+  a caller that treated the `400` as "already there" reads the same fact from
+  `already_listed`.
 - **BREAKING:** `POST /api/blacklists/import` with a URL whose list is above
   the 32 MB cap answers `413` (`too_large`) instead of `400`, at the first
   attempt. The size refusal was retried like a network error, so the list

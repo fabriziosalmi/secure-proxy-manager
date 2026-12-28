@@ -819,11 +819,11 @@ test.describe('UI: Default-deny allowlist', () => {
     await expect(row.getByText('Exact domain')).toBeVisible();
     await expect(row.getByText('playwright')).toBeVisible();
 
-    // The same destination again: the backend's refusal is shown at the field.
+    // The same destination again: not a refusal, the page says it is already listed.
     await page.getByLabel('Destination', { exact: true }).fill(dest);
     await page.getByRole('button', { name: 'Add', exact: true }).click();
-    await expect(page.getByText('entry already in allowlist')).toBeVisible({ timeout: 10_000 });
-    await expect(page.getByLabel('Destination', { exact: true })).toHaveAttribute('aria-invalid', 'true');
+    await expect(page.getByText(`"${dest}" is already on the egress allowlist`)).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByLabel('Destination', { exact: true })).not.toHaveAttribute('aria-invalid', 'true');
 
     await row.getByRole('button', { name: `Remove ${dest}` }).click();
     await expect(page.getByRole('alertdialog').getByText(`Remove ${dest}?`)).toBeVisible();

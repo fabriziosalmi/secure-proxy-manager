@@ -28,9 +28,11 @@ func TestEgressAllowlistIncludeSubdomainsStoresTheLeadingDotForm(t *testing.T) {
 			t.Fatalf("%s = %d %v, want 200", body, code, out)
 		}
 	}
-	// The flag on an entry that already has the dot does not double it.
-	if code, out := call(t, h, "POST", "/api/egress-allowlist", `{"entry":".mirror.example.net","include_subdomains":true}`); code != http.StatusBadRequest {
-		t.Errorf("a second .mirror.example.net = %d %v, want 400 (already listed, not ..mirror)", code, out)
+	// The flag on an entry that already has the dot does not double it: the
+	// entry is found already listed, not stored again as ..mirror.
+	if code, out := call(t, h, "POST", "/api/egress-allowlist", `{"entry":".mirror.example.net","include_subdomains":true}`); code != http.StatusOK ||
+		out["message"] != `".mirror.example.net" is already on the egress allowlist` {
+		t.Errorf("a second .mirror.example.net = %d %v, want 200 already listed (not ..mirror)", code, out)
 	}
 	if code, out := call(t, h, "POST", "/api/egress-allowlist", `{"entry":"203.0.113.0/24","include_subdomains":true}`); code != http.StatusBadRequest {
 		t.Errorf("a network with include_subdomains = %d %v, want 400", code, out)
