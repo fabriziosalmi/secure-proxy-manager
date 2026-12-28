@@ -15,6 +15,13 @@ for at least one minor release before disappearing.
 
 ## [Unreleased]
 
+### Security
+
+- The `wafeval` tool is built with golang.org/x/net 0.64.0, as the backend and
+  the WAF already are, which fixes CVE-2026-97044. It was the one module left
+  on 0.62.0, and the Trivy scan of the repository failed on it, on `main` every
+  night since 2026-12-17 and on every pull request.
+
 ## [3.45.4] - 2026-12-16
 
 A request the WAF blocks gets its block page, where the client got a
