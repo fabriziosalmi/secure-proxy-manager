@@ -107,7 +107,7 @@ jobs:
         run: bash scripts/build-cli-assets.sh "$VERSION" dist/spm "${GITHUB_SHA::12}"
       # Installed on a dry run too, so a broken installer shows before a tag.
       - name: Install cosign
-        uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - name: Run the installed cosign (dry run)
         if: ${{ env.RELEASE != 'true' }}
         run: cosign version
@@ -356,7 +356,7 @@ jobs:
       # release: a broken cosign-installer or Docker Hub login shows here,
       # not first on a tag, where a fix needs another release.
       - name: Install cosign
-        uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - name: Verify the current release with the installed cosign (dry run)
         if: ${{ env.RELEASE != 'true' }}
         env:
