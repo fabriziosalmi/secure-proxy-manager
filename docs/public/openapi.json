@@ -1161,6 +1161,15 @@
                   "type": "string"
                 },
                 "type": "array"
+              },
+              "reload_keys": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "reload_required": {
+                "type": "boolean"
               }
             },
             "required": [

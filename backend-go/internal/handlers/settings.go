@@ -385,6 +385,7 @@ func (h *SettingsHandlers) Update(w http.ResponseWriter, r *http.Request) {
 	if waf := h.pushHeuristicsToWAF(r.Context(), body); waf != nil {
 		data["waf"] = waf
 	}
+	markReloadRequired(data, body)
 	if failed := h.writeSquidArtefacts(body); len(failed) > 0 {
 		data["failed"] = failed
 		writeJSON(w, http.StatusOK, map[string]any{
@@ -451,6 +452,7 @@ func (h *SettingsHandlers) BulkUpdate(w http.ResponseWriter, r *http.Request) {
 	// outbound call to the WAF. Every one of those writes used to be discarded,
 	// so a full disk or a read-only /config produced a 200 while the artefacts
 	// that make the settings take effect did not exist (SECURE-QUAL-03).
+	markReloadRequired(data, body)
 	if failedArtifacts := h.writeSquidArtefacts(body); len(failedArtifacts) > 0 {
 		data["failed"] = failedArtifacts
 		writeJSON(w, http.StatusOK, map[string]any{
@@ -702,6 +704,69 @@ func (h *SettingsHandlers) writeSquidArtefacts(body map[string]string) []string 
 		}
 	}
 	return failedArtifacts
+}
+
+// proxyReloadKeys are the settings Squid applies only when the proxy
+// regenerates squid.conf, on POST /api/maintenance/reload-config: a save
+// writes their files and answers success while Squid keeps the previous
+// configuration. They are the keys ui/src/lib/settingsMeta.ts marks
+// 'reload', and TestProxyReloadKeysAreTheOnesTheUIReloadsFor keeps the two
+// lists equal.
+var proxyReloadKeys = map[string]bool{
+	"aggressive_caching_enabled":    true,
+	"bandwidth_limit_mbps":          true,
+	"bandwidth_limit_per_user_kbps": true,
+	"blocked_file_types":            true,
+	"cache_bypass_domains":          true,
+	"cache_size":                    true,
+	"egress_default_deny":           true,
+	"enable_bandwidth_limits":       true,
+	"enable_content_filtering":      true,
+	"enable_offline_mode":           true,
+	"enable_proxy_auth":             true,
+	"enable_time_restrictions":      true,
+	"extra_ssl_ports":               true,
+	"ldap_bind_dn":                  true,
+	"ldap_bind_password":            true,
+	"ldap_group":                    true,
+	"ldap_group_base_dn":            true,
+	"ldap_group_filter":             true,
+	"ldap_url":                      true,
+	"ldap_user_base_dn":             true,
+	"ldap_user_filter":              true,
+	"memory_cache":                  true,
+	"proxy_auth_password":           true,
+	"proxy_auth_source":             true,
+	"proxy_auth_username":           true,
+	"ssl_bump_enabled":              true,
+	"time_restriction_end":          true,
+	"time_restriction_start":        true,
+	"tls_peek_enabled":              true,
+	"upstream_proxy_direct_domains": true,
+	"upstream_proxy_enabled":        true,
+	"upstream_proxy_host":           true,
+	"upstream_proxy_password":       true,
+	"upstream_proxy_port":           true,
+	"upstream_proxy_username":       true,
+}
+
+// markReloadRequired tells the caller of a save that carried a reload
+// setting to call reload-config, which also confirms that Squid took the new
+// configuration. The Settings page always did; an API client got "success"
+// and no hint, and egress default-deny stayed off (measured on v3.45.4).
+func markReloadRequired(data map[string]any, body map[string]string) {
+	var keys []string
+	for k := range body {
+		if proxyReloadKeys[k] {
+			keys = append(keys, k)
+		}
+	}
+	if len(keys) == 0 {
+		return
+	}
+	sort.Strings(keys)
+	data["reload_required"] = true
+	data["reload_keys"] = keys
 }
 
 // carriesAny reports whether body has any of keys.
