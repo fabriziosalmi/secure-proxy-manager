@@ -52,6 +52,14 @@ for at least one minor release before disappearing.
   route or field changes, and the endpoint already answered `413` for an
   import that would pass the domain blacklist limit.
 
+### Fixed
+
+- The E2E jobs no longer fail before their first check when the hosted
+  runner already has port 443 taken. `tests/ci-e2e.sh` publishes only the
+  web's 8011 and 8443, the ports it talks to, through a compose override
+  that changes nothing else, and prints who listens on 80 and 443 before
+  `compose up`. It failed this way on two pull requests on 2026-12-28.
+
 ### Security
 
 - The documentation toolchain pins vite 6.4.6, which fixes
